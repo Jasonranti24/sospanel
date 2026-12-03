@@ -107,18 +107,73 @@ function applyMe(user) {
   const dg = $('.drawer-greet');
   if (dg) {
     dg.innerHTML = user
-      ? `Hello, <b>${esc(name)}</b><span class="drawer-balance">${esc(user.email)}</span>`
+      ? `Hello, <b>${esc(name)}</b><span class="drawer-balance">${esc(user.email || (user.username ? '@' + user.username : ''))}</span>`
       : 'Hello, <b>Guest</b><span class="drawer-balance">Balance <b>Rp0</b></span>';
   }
   const reg = $('#registerBtn');
   if (reg) reg.textContent = user ? name : 'Register';
 }
 $('#footRegister').addEventListener('click', () => {
-  window.location.href = '/auth/google';
+  if (!ME) openAuth('register');
 });
 $('#registerBtn').addEventListener('click', () => {
   if (ME) gotoTab('kelola');
-  else window.location.href = '/auth/google';
+  else openAuth('register');
+});
+
+/* ---------------- Auth modal (username / Google) ---------------- */
+let AUTH_MODE = 'login';
+let GOOGLE_ENABLED = false;
+function openAuth(mode) {
+  setAuthTab(mode || 'login');
+  $('#authError').hidden = true;
+  $('#authModal').hidden = false;
+  document.body.style.overflow = 'hidden';
+  setTimeout(() => $('#authUsername').focus(), 50);
+}
+function closeAuth() {
+  $('#authModal').hidden = true;
+  document.body.style.overflow = '';
+}
+function setAuthTab(mode) {
+  AUTH_MODE = mode;
+  $('#authTitle').textContent = mode === 'register' ? 'Create account' : 'Login';
+  $('#authTabLogin').classList.toggle('active', mode === 'login');
+  $('#authTabRegister').classList.toggle('active', mode === 'register');
+  $('#authSubmit').textContent = mode === 'register' ? 'Register' : 'Login';
+  $('#authPassword').autocomplete = mode === 'register' ? 'new-password' : 'current-password';
+  $('#authError').hidden = true;
+}
+$('#authTabLogin').addEventListener('click', () => setAuthTab('login'));
+$('#authTabRegister').addEventListener('click', () => setAuthTab('register'));
+$('#authClose').addEventListener('click', closeAuth);
+$('#authModal').addEventListener('click', (e) => { if (e.target.id === 'authModal') closeAuth(); });
+$('#authForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const username = $('#authUsername').value.trim();
+  const password = $('#authPassword').value;
+  const err = $('#authError');
+  const btn = $('#authSubmit');
+  err.hidden = true;
+  btn.disabled = true;
+  try {
+    const r = await api(AUTH_MODE === 'register' ? '/api/register' : '/api/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+    applyMe(r.user || null);
+    closeAuth();
+    $('#authForm').reset();
+  } catch (e2) {
+    err.textContent = e2.message || 'Something went wrong';
+    err.hidden = false;
+  } finally {
+    btn.disabled = false;
+  }
+});
+$('#authGoogle').addEventListener('click', () => {
+  if (GOOGLE_ENABLED) window.location.href = '/auth/google';
+  else $('#authGoogleNote').hidden = false;
 });
 
 /* ---------------- Drawer menu ---------------- */
@@ -155,6 +210,7 @@ async function loadPublic() {
   SERVICES = s.services || [];
   SETTINGS = st || {};
   applyMe(me.user || null);
+  GOOGLE_ENABLED = !!me.googleEnabled;
   document.title = (SETTINGS.panelName || 'sospanel') + ' — Like, View & Followers';
   if (SETTINGS.announcement) {
     const el = $('#announcement');

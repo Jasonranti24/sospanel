@@ -264,6 +264,30 @@
   <button data-nav="kelola"><span class="bn-ic">&#128100;</span>Profile</button>
 </nav>
 
+<div id="authModal" class="modal" hidden>
+  <div class="modal-card">
+    <button class="modal-close" id="authClose" aria-label="Close">&times;</button>
+    <h2 id="authTitle">Login</h2>
+    <div class="auth-tabs">
+      <button type="button" id="authTabLogin" class="active">Login</button>
+      <button type="button" id="authTabRegister">Register</button>
+    </div>
+    <form id="authForm">
+      <label>Username
+        <input id="authUsername" type="text" autocomplete="username" placeholder="username" maxlength="20">
+      </label>
+      <label>Password
+        <input id="authPassword" type="password" autocomplete="current-password" placeholder="password" minlength="6">
+      </label>
+      <p id="authError" class="error" hidden></p>
+      <button type="submit" class="btn primary" id="authSubmit">Login</button>
+    </form>
+    <div class="auth-or"><span>or</span></div>
+    <button type="button" id="authGoogle" class="btn google">Continue with Google</button>
+    <p id="authGoogleNote" class="muted small" hidden>Google sign-in is not set up yet — the panel owner still needs to add the Google credentials in Render.</p>
+  </div>
+</div>
+
 <script src="/app.js"></script>
 </body>
 </html>

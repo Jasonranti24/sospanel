@@ -14,7 +14,8 @@
  *   GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET — Google OAuth 2.0 credentials
  *                   (Google Cloud Console; redirect URI:
  *                   https://sospanel.onrender.com/auth/google/callback).
- *                   Tanpa ini, tombol Register/Login menampilkan pesan belum aktif.
+ *                   Tanpa ini, login Google belum aktif; daftar/login username
+ *                   tetap bisa dipakai.
  *
  * Data disimpan di file JSON lokal (data/). Di Render free tier disk bersifat
  * ephemeral: data hilang saat redeploy/restart. Untuk produksi serius, pindah
@@ -150,6 +151,26 @@ function setSessionCookie(res, token, secure) {
     'Set-Cookie',
     `sospanel_session=${token}; HttpOnly; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure ? '; Secure' : ''}`
   );
+}
+
+function isHttps(req) {
+  return (req.headers['x-forwarded-proto'] || 'http') === 'https';
+}
+
+function publicUser(u) {
+  return u
+    ? { id: u.id, name: u.name, username: u.username || null, email: u.email || '', picture: u.picture || null }
+    : null;
+}
+
+function hashPassword(password, saltHex) {
+  return crypto.scryptSync(password, Buffer.from(saltHex, 'hex'), 64).toString('hex');
+}
+
+function createSession(res, req, user) {
+  const token = crypto.randomBytes(32).toString('hex');
+  SESSIONS.set(token, { userId: user.id, expiresAt: Date.now() + 30 * 24 * 3600 * 1000 });
+  setSessionCookie(res, token, isHttps(req));
 }
 
 function googleRedirectUri(req) {
@@ -506,9 +527,8 @@ const server = http.createServer(async (req, res) => {
     if (m === 'GET' && p === '/api/me') {
       const user = sessionUser(req);
       return sendJson(res, 200, {
-        user: user
-          ? { id: user.id, name: user.name, email: user.email, picture: user.picture }
-          : null,
+        user: publicUser(user),
+        googleEnabled: !!(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET),
       });
     }
     if (m === 'POST' && p === '/api/logout') {
@@ -516,6 +536,59 @@ const server = http.createServer(async (req, res) => {
       if (token) SESSIONS.delete(token);
       res.setHeader('Set-Cookie', 'sospanel_session=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax');
       return sendJson(res, 200, { ok: true });
+    }
+
+    /* --- Auth lokal: daftar / login pakai username --- */
+    if (m === 'POST' && p === '/api/register') {
+      const body = await readBody(req);
+      const username = String(body.username || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+        return sendJson(res, 400, { error: 'Username must be 3-20 characters: lowercase letters, numbers or _' });
+      }
+      if (password.length < 6 || password.length > 64) {
+        return sendJson(res, 400, { error: 'Password must be at least 6 characters' });
+      }
+      const users = getUsers();
+      if (users.some((x) => (x.username || '').toLowerCase() === username)) {
+        return sendJson(res, 409, { error: 'Username is already taken' });
+      }
+      const salt = crypto.randomBytes(16).toString('hex');
+      const user = {
+        id: 'u_' + crypto.randomBytes(8).toString('hex'),
+        username,
+        name: username,
+        email: '',
+        picture: '',
+        provider: 'local',
+        salt,
+        passwordHash: hashPassword(password, salt),
+        createdAt: new Date().toISOString(),
+      };
+      users.push(user);
+      setUsers(users);
+      createSession(res, req, user);
+      return sendJson(res, 201, { user: publicUser(user) });
+    }
+    if (m === 'POST' && p === '/api/login') {
+      const body = await readBody(req);
+      const username = String(body.username || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      const users = getUsers();
+      const user = users.find((x) => (x.username || '').toLowerCase() === username && x.passwordHash);
+      if (!user) return sendJson(res, 401, { error: 'Invalid username or password' });
+      let ok = false;
+      try {
+        ok = crypto.timingSafeEqual(
+          Buffer.from(hashPassword(password, user.salt), 'hex'),
+          Buffer.from(user.passwordHash, 'hex')
+        );
+      } catch (e) {
+        ok = false;
+      }
+      if (!ok) return sendJson(res, 401, { error: 'Invalid username or password' });
+      createSession(res, req, user);
+      return sendJson(res, 200, { user: publicUser(user) });
     }
 
     /* --- Publik: buat pesanan --- */
