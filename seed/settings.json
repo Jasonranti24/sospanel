@@ -1,1 +1,6 @@
-{"announcement":"Selamat datang di sospanel — layanan like, view & followers termurah. Bayar via QRIS, proses cepat.","panelName":"sospanel","paymentText":"Silakan bayar sesuai total pesanan dengan scan QRIS di bawah ini. QRIS ini tanpa nominal — pastikan jumlah yang dibayar SAMA PERSIS dengan total pesanan. Setelah bayar, konfirmasi ke admin via WhatsApp dengan menyertakan kode pesanan.","waNumber":"6281234567890"}
+{
+ "announcement": "Welcome to sospanel — the cheapest likes, views & followers. Pay with QRIS, fast processing.",
+ "panelName": "sospanel",
+ "paymentText": "Please pay the exact order total by scanning the QRIS below. This QRIS has no fixed amount — make sure the amount you pay is EXACTLY the order total. After paying, confirm with the admin on WhatsApp and include your order code.",
+ "waNumber": "6281234567890"
+}

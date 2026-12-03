@@ -11,6 +11,10 @@
  *   MTP_API_URL  — endpoint pemasok (default https://morethanpanel.com/api/v2)
  *   MTP_API_KEY  — API key MoreThanPanel (WAJIB diset di Render; TIDAK PERNAH
  *                   ditulis di kode/repo, dan TIDAK PERNAH dikirim ke frontend)
+ *   GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET — Google OAuth 2.0 credentials
+ *                   (Google Cloud Console; redirect URI:
+ *                   https://sospanel.onrender.com/auth/google/callback).
+ *                   Tanpa ini, tombol Register/Login menampilkan pesan belum aktif.
  *
  * Data disimpan di file JSON lokal (data/). Di Render free tier disk bersifat
  * ephemeral: data hilang saat redeploy/restart. Untuk produksi serius, pindah
@@ -19,6 +23,7 @@
 'use strict';
 
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -27,14 +32,16 @@ const PORT = Number(process.env.PORT || 3000);
 const ADMIN_PIN = process.env.ADMIN_PIN || '123456';
 const MTP_API_URL = process.env.MTP_API_URL || 'https://morethanpanel.com/api/v2';
 const MTP_API_KEY = process.env.MTP_API_KEY || '';
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
+const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
 
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, 'data');
 const SEED_DIR = path.join(ROOT, 'seed');
 const PUBLIC_DIR = path.join(ROOT, 'public');
 
-const ORDER_STATUSES = ['Pending', 'Diproses', 'Selesai', 'Dibatalkan'];
-const FINAL_STATUSES = ['Selesai', 'Dibatalkan'];
+const ORDER_STATUSES = ['Pending', 'Processing', 'Completed', 'Cancelled'];
+const FINAL_STATUSES = ['Completed', 'Cancelled'];
 
 /* ------------------------------------------------------------------ */
 /* Penyimpanan JSON lokal                                             */
@@ -95,6 +102,88 @@ function setOrders(list) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Pengguna & sesi (Google OAuth 2.0)                                   */
+/* ------------------------------------------------------------------ */
+
+function getUsers() {
+  return loadJson(path.join(DATA_DIR, 'users.json'), []);
+}
+function setUsers(list) {
+  saveJson(path.join(DATA_DIR, 'users.json'), list);
+}
+
+const SESSIONS = new Map(); // token -> { userId, expiresAt }
+const OAUTH_STATES = new Map(); // state -> expiresAt (10 menit)
+
+function parseCookies(req) {
+  const out = {};
+  const raw = req.headers.cookie || '';
+  raw.split(';').forEach((part) => {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  });
+  return out;
+}
+
+function sessionUser(req) {
+  const token = parseCookies(req).sospanel_session;
+  if (!token) return null;
+  const sess = SESSIONS.get(token);
+  if (!sess || sess.expiresAt < Date.now()) {
+    SESSIONS.delete(token);
+    return null;
+  }
+  return getUsers().find((x) => x.id === sess.userId) || null;
+}
+
+function setSessionCookie(res, token, secure) {
+  const maxAge = 30 * 24 * 3600;
+  res.setHeader(
+    'Set-Cookie',
+    `sospanel_session=${token}; HttpOnly; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure ? '; Secure' : ''}`
+  );
+}
+
+function googleRedirectUri(req) {
+  const proto = req.headers['x-forwarded-proto'] || 'http';
+  const host = req.headers.host || ('localhost:' + PORT);
+  return proto + '://' + host + '/auth/google/callback';
+}
+
+function httpsJson(url, method, body, headers) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const data = body ? new URLSearchParams(body).toString() : null;
+    const req = https.request(
+      {
+        hostname: u.hostname,
+        path: u.pathname + u.search,
+        method,
+        headers: {
+          ...(data ? { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(data) } : {}),
+          ...(headers || {}),
+        },
+      },
+      (res) => {
+        let raw = '';
+        res.on('data', (c) => (raw += c));
+        res.on('end', () => {
+          try {
+            resolve({ status: res.statusCode, json: JSON.parse(raw) });
+          } catch (e) {
+            reject(new Error('Bad response from Google'));
+          }
+        });
+      }
+    );
+    req.on('error', reject);
+    if (data) req.write(data);
+    req.end();
+  });
+}
+
+
+/* ------------------------------------------------------------------ */
 /* Util                                                                */
 /* ------------------------------------------------------------------ */
 
@@ -130,7 +219,7 @@ function readBody(req) {
       data += chunk;
       if (data.length > 1_000_000) {
         req.destroy();
-        reject(new Error('Body terlalu besar'));
+        reject(new Error('Body too large'));
       }
     });
     req.on('end', () => {
@@ -138,7 +227,7 @@ function readBody(req) {
       try {
         resolve(JSON.parse(data));
       } catch {
-        reject(new Error('Body bukan JSON valid'));
+        reject(new Error('Body is not valid JSON'));
       }
     });
     req.on('error', reject);
@@ -200,7 +289,7 @@ function requireAdmin(req, res) {
   const exp = adminTokens.get(token);
   if (!token || !exp || exp < Date.now()) {
     if (token) adminTokens.delete(token);
-    sendJson(res, 401, { error: 'Unauthorized: login admin dulu' });
+    sendJson(res, 401, { error: 'Unauthorized: admin login required' });
     return null;
   }
   return token;
@@ -254,29 +343,29 @@ async function mtpCall(params) {
 function mapMtpStatus(mtpStatus) {
   switch (String(mtpStatus || '').toLowerCase()) {
     case 'completed':
-      return 'Selesai';
+      return 'Completed';
     case 'canceled':
     case 'cancelled':
-      return 'Dibatalkan';
+      return 'Cancelled';
     case 'partial':
     case 'in progress':
     case 'processing':
     case 'pending':
-      return 'Diproses';
+      return 'Processing';
     default:
-      return 'Diproses';
+      return 'Processing';
   }
 }
 
 /* Daftar referensi pemasok (info statis, bukan kredensial). */
 const SUPPLIER_REFS = [
-  { name: 'MoreThanPanel', url: 'https://morethanpanel.com', note: 'Pemasok utama panel ini. 5.293 layanan, harga dari $0,01/1K. API v2 standar.', api: true },
-  { name: 'SMM8', url: 'https://smm8.com', note: 'Trial balance kecil tiap akun baru; API v2. 9.963 layanan.', api: true },
-  { name: 'Viieagency', url: 'https://viieagency.com', note: '$0,02 test credit per akun baru + daily free spin. API gratis.', api: true },
-  { name: 'PRM4U', url: 'https://prm4u.com', note: '$0,05 tiap 24 jam via bot Telegram @prm4urobot. 1.900+ layanan.', api: true },
-  { name: 'SMM PWR', url: 'https://smmpwr.com', note: '3.510 layanan, API v2. Tidak ada saldo gratis.', api: true },
-  { name: 'neopanel.id', url: 'https://neopanel.id', note: 'Pemasok lokal. IG dari Rp134/1K, TikTok Rp288/1K. API v2.', api: true },
-  { name: 'allmedsos.com', url: 'https://allmedsos.com', note: 'Pemasok lokal. IG dari Rp77/1K, TikTok dari Rp81/1K. API order.', api: true },
+  { name: 'MoreThanPanel', url: 'https://morethanpanel.com', note: 'Main supplier for this panel. 5,293 services, prices from $0.01/1K. Standard API v2.', api: true },
+  { name: 'SMM8', url: 'https://smm8.com', note: 'Small trial balance per new account; API v2. 9,963 services.', api: true },
+  { name: 'Viieagency', url: 'https://viieagency.com', note: '$0.02 test credit per new account + daily free spin. Free API.', api: true },
+  { name: 'PRM4U', url: 'https://prm4u.com', note: '$0.05 every 24 hours via Telegram bot @prm4urobot. 1,900+ services.', api: true },
+  { name: 'SMM PWR', url: 'https://smmpwr.com', note: '3,510 services, API v2. No free balance.', api: true },
+  { name: 'neopanel.id', url: 'https://neopanel.id', note: 'Local supplier. IG from Rp134/1K, TikTok Rp288/1K. API v2.', api: true },
+  { name: 'allmedsos.com', url: 'https://allmedsos.com', note: 'Local supplier. IG from Rp77/1K, TikTok from Rp81/1K. Order API.', api: true },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -307,6 +396,111 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { suppliers: SUPPLIER_REFS });
     }
 
+    /* --- Publik: statistik panel --- */
+    if (m === 'GET' && p === '/api/stats') {
+      const orders = getOrders();
+      const monthAgo = Date.now() - 30 * 24 * 3600 * 1000;
+      const activeOrders = orders.filter(
+        (o) => o.status === 'Pending' || o.status === 'Processing'
+      ).length;
+      const spent30d = orders
+        .filter((o) => new Date(o.createdAt).getTime() >= monthAgo)
+        .reduce((a, o) => a + (Number(o.total) || 0), 0);
+      return sendJson(res, 200, { activeOrders, totalOrders: orders.length, spent30d });
+    }
+
+    /* --- Auth: Google OAuth 2.0 --- */
+    if (m === 'GET' && p === '/auth/google') {
+      if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        return res.end(
+          '<h1>Google sign-in is not set up yet</h1>' +
+            '<p>The panel owner needs to add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in the Render environment variables.</p>' +
+            '<p><a href="/">Back to sospanel</a></p>'
+        );
+      }
+      const state = crypto.randomBytes(16).toString('hex');
+      OAUTH_STATES.set(state, Date.now() + 10 * 60 * 1000);
+      const authUrl =
+        'https://accounts.google.com/o/oauth2/v2/auth?' +
+        new URLSearchParams({
+          client_id: GOOGLE_CLIENT_ID,
+          redirect_uri: googleRedirectUri(req),
+          response_type: 'code',
+          scope: 'openid email profile',
+          state,
+          prompt: 'select_account',
+        }).toString();
+      res.writeHead(302, { Location: authUrl });
+      return res.end();
+    }
+    if (m === 'GET' && p === '/auth/google/callback') {
+      const code = u.searchParams.get('code');
+      const state = u.searchParams.get('state');
+      const err = u.searchParams.get('error');
+      if (err || !code || !state || !OAUTH_STATES.has(state) || OAUTH_STATES.get(state) < Date.now()) {
+        res.writeHead(302, { Location: '/?auth=failed' });
+        return res.end();
+      }
+      OAUTH_STATES.delete(state);
+      try {
+        const redirectUri = googleRedirectUri(req);
+        const tokenRes = await httpsJson('https://oauth2.googleapis.com/token', 'POST', {
+          code,
+          client_id: GOOGLE_CLIENT_ID,
+          client_secret: GOOGLE_CLIENT_SECRET,
+          redirect_uri: redirectUri,
+          grant_type: 'authorization_code',
+        });
+        if (!tokenRes.json.access_token) throw new Error('Google did not return an access token');
+        const me = await httpsJson('https://openidconnect.googleapis.com/v1/userinfo', 'GET', null, {
+          Authorization: 'Bearer ' + tokenRes.json.access_token,
+        });
+        const profile = me.json;
+        if (!profile.sub || !profile.email) throw new Error('Google did not return a profile');
+        const users = getUsers();
+        let user = users.find((x) => x.googleId === profile.sub);
+        if (!user) {
+          user = {
+            id: 'u_' + crypto.randomBytes(8).toString('hex'),
+            googleId: profile.sub,
+            email: profile.email,
+            name: profile.name || profile.email,
+            picture: profile.picture || '',
+            createdAt: new Date().toISOString(),
+          };
+          users.push(user);
+          setUsers(users);
+        } else {
+          user.name = profile.name || user.name;
+          user.picture = profile.picture || user.picture;
+          setUsers(users);
+        }
+        const token = crypto.randomBytes(32).toString('hex');
+        SESSIONS.set(token, { userId: user.id, expiresAt: Date.now() + 30 * 24 * 3600 * 1000 });
+        setSessionCookie(res, token, redirectUri.startsWith('https://'));
+        res.writeHead(302, { Location: '/' });
+        return res.end();
+      } catch (e) {
+        res.writeHead(302, { Location: '/?auth=failed' });
+        return res.end();
+      }
+    }
+    if (m === 'GET' && p === '/api/me') {
+      const user = sessionUser(req);
+      return sendJson(res, 200, {
+        user: user
+          ? { id: user.id, name: user.name, email: user.email, picture: user.picture }
+          : null,
+      });
+    }
+    if (m === 'POST' && p === '/api/logout') {
+      const token = parseCookies(req).sospanel_session;
+      if (token) SESSIONS.delete(token);
+      res.setHeader('Set-Cookie', 'sospanel_session=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax');
+      return sendJson(res, 200, { ok: true });
+    }
+
     /* --- Publik: buat pesanan --- */
     if (m === 'POST' && p === '/api/orders') {
       const body = await readBody(req);
@@ -315,13 +509,13 @@ const server = http.createServer(async (req, res) => {
       const quantity = Number(body.quantity);
       const services = getServices();
       const svc = services.find((s) => s.id === serviceId && s.active !== false);
-      if (!svc) return sendJson(res, 400, { error: 'Layanan tidak ditemukan / tidak aktif' });
+      if (!svc) return sendJson(res, 400, { error: 'Service not found / inactive' });
       if (!target || target.length > 500) {
-        return sendJson(res, 400, { error: 'Target (link/username) wajib diisi' });
+        return sendJson(res, 400, { error: 'Target (link/username) is required' });
       }
       if (!Number.isInteger(quantity) || quantity < svc.min || quantity > svc.max) {
         return sendJson(res, 400, {
-          error: `Jumlah harus ${svc.min}–${svc.max} untuk layanan ini`,
+          error: `Quantity must be ${svc.min}–${svc.max} for this service`,
         });
       }
       const total = Math.round((svc.price * quantity) / 1000);
@@ -349,7 +543,7 @@ const server = http.createServer(async (req, res) => {
     if (m === 'GET' && p.startsWith('/api/orders/')) {
       const code = decodeURIComponent(p.slice('/api/orders/'.length)).toUpperCase().trim();
       const order = getOrders().find((o) => o.code === code);
-      if (!order) return sendJson(res, 404, { error: 'Kode pesanan tidak ditemukan' });
+      if (!order) return sendJson(res, 404, { error: 'Order code not found' });
       return sendJson(res, 200, { order: publicOrder(order) });
     }
 
@@ -357,7 +551,7 @@ const server = http.createServer(async (req, res) => {
     if (m === 'POST' && p === '/api/admin/login') {
       const body = await readBody(req);
       if (!pinMatches(body.pin)) {
-        return sendJson(res, 401, { error: 'PIN salah' });
+        return sendJson(res, 401, { error: 'Wrong PIN' });
       }
       const token = crypto.randomBytes(32).toString('hex');
       adminTokens.set(token, Date.now() + TOKEN_TTL_MS);
@@ -374,7 +568,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       /* Ubah status / status bayar pesanan.
-         Saat status diubah ke "Diproses" dan layanan terpetakan ke MTP,
+         When status changes to "Processing" dan layanan terpetakan ke MTP,
          order diteruskan ke pemasok (action add). Jika gagal, status
          TIDAK diubah agar owner bisa coba lagi. */
       if (m === 'PATCH' && p.startsWith('/api/admin/orders/')) {
@@ -382,20 +576,20 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req);
         const orders = getOrders();
         const order = orders.find((o) => o.code === code);
-        if (!order) return sendJson(res, 404, { error: 'Pesanan tidak ditemukan' });
+        if (!order) return sendJson(res, 404, { error: 'Order not found' });
 
         if (body.paymentStatus !== undefined) {
           if (!['Unpaid', 'Paid'].includes(body.paymentStatus)) {
-            return sendJson(res, 400, { error: 'paymentStatus harus Unpaid/Paid' });
+            return sendJson(res, 400, { error: 'paymentStatus must be Unpaid/Paid' });
           }
           order.paymentStatus = body.paymentStatus;
         }
 
         if (body.status !== undefined) {
           if (!ORDER_STATUSES.includes(body.status)) {
-            return sendJson(res, 400, { error: 'Status tidak valid' });
+            return sendJson(res, 400, { error: 'Invalid status' });
           }
-          if (body.status === 'Diproses' && order.status !== 'Diproses' && !order.mtpOrderId) {
+          if (body.status === 'Processing' && order.status !== 'Processing' && !order.mtpOrderId) {
             const services = getServices();
             const svc = services.find((s) => s.id === order.serviceId);
             if (svc && svc.mtpServiceId && MTP_API_KEY) {
@@ -410,7 +604,7 @@ const server = http.createServer(async (req, res) => {
                 order.mtpStatus = 'Pending';
               } catch (err) {
                 return sendJson(res, 502, {
-                  error: 'Gagal meneruskan ke pemasok, status tidak diubah: ' + err.message,
+                  error: 'Failed to forward to supplier, status unchanged: ' + err.message,
                 });
               }
             }
@@ -434,10 +628,10 @@ const server = http.createServer(async (req, res) => {
           .toLowerCase()
           .replace(/[^a-z0-9-]/g, '-');
         if (!id || !body.name || !body.platform) {
-          return sendJson(res, 400, { error: 'id, name, dan platform wajib diisi' });
+          return sendJson(res, 400, { error: 'id, name, and platform are required' });
         }
         if (services.some((s) => s.id === id)) {
-          return sendJson(res, 400, { error: 'ID layanan sudah dipakai' });
+          return sendJson(res, 400, { error: 'Service ID already in use' });
         }
         const svc = {
           id,
@@ -459,7 +653,7 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req);
         const services = getServices();
         const svc = services.find((s) => s.id === id);
-        if (!svc) return sendJson(res, 404, { error: 'Layanan tidak ditemukan' });
+        if (!svc) return sendJson(res, 404, { error: 'Service not found' });
         if (body.name !== undefined) svc.name = String(body.name);
         if (body.platform !== undefined) svc.platform = String(body.platform);
         if (body.description !== undefined) svc.description = String(body.description);
@@ -548,12 +742,12 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
-      return sendJson(res, 404, { error: 'Route admin tidak ditemukan' });
+      return sendJson(res, 404, { error: 'Admin route not found' });
     }
 
     /* --- Statis / fallback --- */
     if (m === 'GET') return serveStatic(req, res);
-    return sendJson(res, 405, { error: 'Method tidak didukung' });
+    return sendJson(res, 405, { error: 'Method not supported' });
   } catch (err) {
     console.error(err);
     if (!res.headersSent) sendJson(res, 500, { error: err.message || 'Server error' });
@@ -562,9 +756,9 @@ const server = http.createServer(async (req, res) => {
 
 bootstrap();
 server.listen(PORT, () => {
-  console.log(`sospanel jalan di http://localhost:${PORT}`);
-  console.log(`MTP endpoint: ${MTP_API_URL} | API key: ${MTP_API_KEY ? 'terpasang (env)' : 'BELUM DISET'}`);
+  console.log(`sospanel running on http://localhost:${PORT}`);
+  console.log(`MTP endpoint: ${MTP_API_URL} | API key: ${MTP_API_KEY ? 'set (env)' : 'NOT SET'}`);
   if (ADMIN_PIN === '123456') {
-    console.log('PERINGATAN: ADMIN_PIN masih default "123456" — ganti lewat env var!');
+    console.log('WARNING: ADMIN_PIN is still the default "123456" — change it via env var!');
   }
 });

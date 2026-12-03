@@ -1,13 +1,28 @@
-/* sospanel — frontend (vanilla JS, tanpa framework) */
+/* sospanel — frontend (vanilla JS, no framework) */
 'use strict';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
-const rupiah = (n) => 'Rp' + Number(n || 0).toLocaleString('id-ID');
+const rupiah = (n) => 'Rp' + Number(n || 0).toLocaleString('en-US');
+
+const PLATFORM_META = {
+  Instagram: { img: '/img/instagram.svg', color: '#E1306C', tile: 'linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888)' },
+  TikTok: { img: '/img/tiktok.svg', color: '#000000', tile: '#000000' },
+  YouTube: { img: '/img/youtube.svg', color: '#FF0000', tile: '#FF0000' },
+  Facebook: { img: '/img/facebook.svg', color: '#1877F2', tile: '#1877F2' },
+  X: { img: '/img/x.svg', color: '#000000', tile: '#000000' },
+  Telegram: { img: '/img/telegram.svg', color: '#229ED9', tile: '#229ED9' },
+  Spotify: { img: '/img/spotify.svg', color: '#1DB954', tile: '#1DB954' },
+};
+const metaFor = (p) => PLATFORM_META[p] || { img: '', color: '#1565d8', tile: '#1565d8' };
 
 let SERVICES = [];
 let SETTINGS = {};
-let CAT = 'Semua';
+let CAT = 'All';
+let SUBCAT = '';
+let QUERY = '';
+let FAV_ONLY = false;
+let FAVS = new Set(JSON.parse(localStorage.getItem('sospanel_favs') || '[]'));
 let SELECTED = null;
 let ADMIN_TOKEN = localStorage.getItem('sospanel_admin_token') || '';
 
@@ -23,73 +38,334 @@ async function api(path, opts) {
 function adminHeaders() {
   return { Authorization: 'Bearer ' + ADMIN_TOKEN };
 }
+function esc(str) {
+  return String(str ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[c]);
+}
+function svcType(s) {
+  return s.name.startsWith(s.platform + ' ') ? s.name.slice(s.platform.length + 1) : s.name;
+}
+function saveFavs() {
+  localStorage.setItem('sospanel_favs', JSON.stringify([...FAVS]));
+}
 
-/* ---------------- Tabs ---------------- */
-$$('.tabs button').forEach((b) => {
+/* ---------------- Tabs / bottom nav ---------------- */
+function showTab(id) {
+  $$('.tab').forEach((t) => t.classList.remove('active'));
+  const el = $('#tab-' + id);
+  if (el) el.classList.add('active');
+  $$('.bottomnav button').forEach((b) =>
+    b.classList.toggle('active', b.dataset.nav === id || (id === 'katalog' && b.dataset.nav === 'order'))
+  );
+  window.scrollTo({ top: 0 });
+}
+$$('.bottomnav button').forEach((b) =>
   b.addEventListener('click', () => {
-    $$('.tabs button').forEach((x) => x.classList.remove('active'));
-    b.classList.add('active');
-    $$('.tab').forEach((t) => t.classList.remove('active'));
-    $('#tab-' + b.dataset.tab).classList.add('active');
-  });
+    const nav = b.dataset.nav;
+    if (nav === 'topup') {
+      showTab('katalog');
+      const card = $('#cardTopup');
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      flashAnnouncement('Pay per order with QRIS — no top-up needed.');
+      return;
+    }
+    if (nav === 'order') {
+      showTab('katalog');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    showTab(nav);
+  })
+);
+function flashAnnouncement(text) {
+  const el = $('#announcement');
+  el.textContent = text;
+  el.hidden = false;
+  setTimeout(() => { el.hidden = true; }, 6000);
+}
+function gotoTab(id) {
+  closeDrawer();
+  if (id === 'topup') {
+    showTab('katalog');
+    const card = $('#cardTopup');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  if (id === 'supplier') {
+    showTab('kelola');
+    if (ADMIN_TOKEN) {
+      $$('.admin-nav [data-admin]').forEach((x) => x.classList.remove('active'));
+      const btn = $('.admin-nav [data-admin="supplier"]');
+      if (btn) btn.classList.add('active');
+      $$('.admin-panel').forEach((p) => (p.hidden = true));
+      $('#admin-supplier').hidden = false;
+    }
+    return;
+  }
+  showTab(id);
+}
+$$('[data-goto]').forEach((b) => b.addEventListener('click', () => gotoTab(b.dataset.goto)));
+/* ---------------- Google sign-in ---------------- */
+let ME = null;
+function applyMe(user) {
+  ME = user;
+  const name = user ? user.name.split(' ')[0] : 'Guest';
+  const greet = $('.greet');
+  if (greet) greet.innerHTML = `Hello, <b>${esc(name)}</b>`;
+  const dg = $('.drawer-greet');
+  if (dg) {
+    dg.innerHTML = user
+      ? `Hello, <b>${esc(name)}</b><span class="drawer-balance">${esc(user.email)}</span>`
+      : 'Hello, <b>Guest</b><span class="drawer-balance">Balance <b>Rp0</b></span>';
+  }
+  const reg = $('#registerBtn');
+  if (reg) reg.textContent = user ? name : 'Register';
+}
+$('#footRegister').addEventListener('click', () => {
+  window.location.href = '/auth/google';
+});
+$('#registerBtn').addEventListener('click', () => {
+  if (ME) gotoTab('kelola');
+  else window.location.href = '/auth/google';
 });
 
-/* ---------------- Katalog & pesan ---------------- */
+/* ---------------- Drawer menu ---------------- */
+function openDrawer() {
+  $('#menuDrawer').hidden = false;
+  $('#menuOverlay').hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+function closeDrawer() {
+  $('#menuDrawer').hidden = true;
+  $('#menuOverlay').hidden = true;
+  document.body.style.overflow = '';
+}
+$('#menuBtn').addEventListener('click', openDrawer);
+$('#menuClose').addEventListener('click', closeDrawer);
+$('#menuOverlay').addEventListener('click', closeDrawer);
+$('#drawerLogout').addEventListener('click', async () => {
+  try { await api('/api/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
+  ADMIN_TOKEN = '';
+  localStorage.removeItem('sospanel_admin_token');
+  showAdmin(false);
+  applyMe(null);
+  closeDrawer();
+  showTab('katalog');
+});
+
+/* ---------------- Catalog ---------------- */
 async function loadPublic() {
-  const [s, st] = await Promise.all([api('/api/services'), api('/api/settings')]);
+  const [s, st, me] = await Promise.all([
+    api('/api/services'),
+    api('/api/settings'),
+    api('/api/me').catch(() => ({ user: null })),
+  ]);
   SERVICES = s.services || [];
   SETTINGS = st || {};
+  applyMe(me.user || null);
   document.title = (SETTINGS.panelName || 'sospanel') + ' — Like, View & Followers';
   if (SETTINGS.announcement) {
     const el = $('#announcement');
     el.textContent = SETTINGS.announcement;
     el.hidden = false;
   }
+  const wa = SETTINGS.waNumber || '';
+  $('#resWa').href = '';
+  $('#menuWa') && ($('#menuWa').href = `https://wa.me/${wa}`);
+  $('#cardHelp').addEventListener('click', () => window.open(`https://wa.me/${wa}`, '_blank'));
   renderCats();
   renderGrid();
+  loadStats();
+}
+
+async function loadStats() {
+  try {
+    const st = await api('/api/stats');
+    $('#statActive').textContent = st.activeOrders ?? 0;
+    $('#statTotal').textContent = st.totalOrders ?? 0;
+    $('#statSpent').textContent = rupiah(st.spent30d ?? 0);
+  } catch (e) { /* stats stay 0 */ }
+}
+
+function platforms() {
+  return [...new Set(SERVICES.map((s) => s.platform))];
+}
+function typesFor(platform) {
+  return [...new Set(SERVICES.filter((s) => s.platform === platform).map(svcType))];
 }
 
 function renderCats() {
-  const cats = ['Semua', ...new Set(SERVICES.map((s) => s.platform))];
+  const cats = ['All', ...platforms()];
   $('#catChips').innerHTML = cats
-    .map((c) => `<button data-cat="${c}" class="${c === CAT ? 'active' : ''}">${c}</button>`)
+    .map((c) => {
+      const m = c === 'All' ? null : metaFor(c);
+      const inner = c === 'All'
+        ? '<span class="all-letter">S</span>'
+        : `<img src="${m.img}" alt="${esc(c)}">`;
+      return `<button class="cat-item ${c === CAT ? 'active' : ''}" data-cat="${esc(c)}">
+        <span class="cat-circle">${inner}</span>
+        <span class="cat-label">${esc(c)}</span>
+      </button>`;
+    })
     .join('');
-  $$('#catChips button').forEach((b) =>
+  $$('#catChips .cat-item').forEach((b) =>
     b.addEventListener('click', () => {
       CAT = b.dataset.cat;
+      SUBCAT = '';
       renderCats();
+      renderGrid();
+    })
+  );
+  renderStripAndSubcat();
+}
+
+function renderStripAndSubcat() {
+  let strip = $('#catStrip');
+  let sub = $('#subcatRow');
+  if (CAT === 'All') {
+    if (strip) strip.remove();
+    if (sub) sub.remove();
+    return;
+  }
+  if (!strip) {
+    strip = document.createElement('div');
+    strip.id = 'catStrip';
+    strip.className = 'cat-strip';
+    $('#catChips').after(strip);
+  }
+  if (!sub) {
+    sub = document.createElement('div');
+    sub.id = 'subcatRow';
+    sub.className = 'subcat-row';
+    strip.after(sub);
+  }
+  const cats = ['All', ...platforms()];
+  strip.innerHTML =
+    '<button class="strip-arrow" id="stripPrev">&lt;</button>' +
+    cats
+      .map((c) => {
+        const m = c === 'All' ? null : metaFor(c);
+        const inner = c === 'All'
+          ? '<span class="all-letter small">S</span>'
+          : `<img src="${m.img}" alt="${esc(c)}">`;
+        return `<button class="strip-item ${c === CAT ? 'active' : ''}" data-cat="${esc(c)}">
+          <span class="strip-circle">${inner}</span>
+          <span class="strip-label">${esc(c)}</span>
+        </button>`;
+      })
+      .join('') +
+    '<button class="strip-arrow" id="stripNext">&gt;</button>';
+  strip.querySelector('#stripPrev').addEventListener('click', () =>
+    strip.scrollBy({ left: -220, behavior: 'smooth' }));
+  strip.querySelector('#stripNext').addEventListener('click', () =>
+    strip.scrollBy({ left: 220, behavior: 'smooth' }));
+  $$('#catStrip .strip-item').forEach((b) =>
+    b.addEventListener('click', () => {
+      CAT = b.dataset.cat;
+      SUBCAT = '';
+      renderCats();
+      renderGrid();
+    })
+  );
+  const types = typesFor(CAT);
+  const current = SUBCAT || 'All ' + CAT;
+  sub.innerHTML = `
+    <button class="subcat-pill" id="subcatPill" style="background:${metaFor(CAT).tile}">
+      <span class="subcat-logo"><img src="${metaFor(CAT).img}" alt=""></span>
+      <span class="subcat-text">${esc(CAT)} ${esc(SUBCAT || '— All Services')}</span>
+      <span class="subcat-chev">&#9662;</span>
+    </button>
+    <div class="subcat-menu" id="subcatMenu" hidden>
+      <button data-sub="">All Services</button>
+      ${types.map((t) => `<button data-sub="${esc(t)}">${esc(t)}</button>`).join('')}
+    </div>`;
+  $('#subcatPill').addEventListener('click', (e) => {
+    e.stopPropagation();
+    $('#subcatMenu').hidden = !$('#subcatMenu').hidden;
+  });
+  $$('#subcatMenu button').forEach((b) =>
+    b.addEventListener('click', () => {
+      SUBCAT = b.dataset.sub;
+      renderCats();
+      renderGrid();
+    })
+  );
+  document.addEventListener('click', () => {
+    const m = $('#subcatMenu');
+    if (m) m.hidden = true;
+  }, { once: true });
+}
+
+function filteredServices() {
+  const q = QUERY.trim().toLowerCase();
+  return SERVICES.filter((s) => {
+    if (CAT !== 'All' && s.platform !== CAT) return false;
+    if (SUBCAT && svcType(s) !== SUBCAT) return false;
+    if (FAV_ONLY && !FAVS.has(s.id)) return false;
+    if (q && !(s.name + ' ' + s.platform + ' ' + (s.description || '')).toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function renderGrid() {
+  const list = filteredServices();
+  $('#serviceGrid').innerHTML = list.length
+    ? list
+        .map((s) => {
+          const m = metaFor(s.platform);
+          const fav = FAVS.has(s.id);
+          return `<div class="svc-card" data-order="${s.id}">
+          <span class="svc-logo"><img src="${m.img}" alt="${esc(s.platform)}"></span>
+          <span class="svc-info">
+            <b>${esc(s.name)}</b>
+            <span>${esc(svcType(s))} &middot; min ${s.min} &middot; max ${s.max.toLocaleString('en-US')}</span>
+          </span>
+          <span class="price-pill">${rupiah(s.price)} /1,000</span>
+          <button class="heart ${fav ? 'on' : ''}" data-fav="${s.id}" aria-label="Favorite">&#10084;</button>
+        </div>`;
+        })
+        .join('')
+    : '<p class="muted">No services in this category yet.</p>';
+  $$('#serviceGrid .svc-card').forEach((c) =>
+    c.addEventListener('click', (e) => {
+      if (e.target.closest('.heart')) return;
+      selectService(c.dataset.order);
+    })
+  );
+  $$('#serviceGrid .heart').forEach((h) =>
+    h.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = h.dataset.fav;
+      if (FAVS.has(id)) FAVS.delete(id);
+      else FAVS.add(id);
+      saveFavs();
       renderGrid();
     })
   );
 }
 
-function renderGrid() {
-  const list = SERVICES.filter((s) => CAT === 'Semua' || s.platform === CAT);
-  $('#serviceGrid').innerHTML = list.length
-    ? list
-        .map(
-          (s) => `<div class="card svc">
-          <span class="plat">${s.platform}</span>
-          <h3>${esc(s.name)}</h3>
-          <p class="muted small">${esc(s.description || '')}</p>
-          <p class="price">${rupiah(s.price)} / 1.000</p>
-          <p class="minmax">Min ${s.min} &middot; Maks ${s.max.toLocaleString('id-ID')}</p>
-          <button class="btn primary" data-order="${s.id}">Pesan</button>
-        </div>`
-        )
-        .join('')
-    : '<p class="muted">Belum ada layanan di kategori ini.</p>';
-  $$('#serviceGrid [data-order]').forEach((b) =>
-    b.addEventListener('click', () => selectService(b.dataset.order))
-  );
-}
+$('#searchInput').addEventListener('input', (e) => {
+  QUERY = e.target.value;
+  renderGrid();
+});
+$('#searchBtn').addEventListener('click', () => renderGrid());
+$('#favBtn').addEventListener('click', () => {
+  FAV_ONLY = !FAV_ONLY;
+  $('#favBtn').classList.toggle('active', FAV_ONLY);
+  renderGrid();
+});
 
-function esc(str) {
-  return String(str ?? '').replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  })[c]);
-}
+$('#cardTopup').addEventListener('click', () => {
+  flashAnnouncement('Pay per order with QRIS — no top-up needed. Pick a service below to order.');
+  $('#serviceGrid').scrollIntoView({ behavior: 'smooth' });
+});
+$('#cardCatalog').addEventListener('click', () => {
+  $('#serviceGrid').scrollIntoView({ behavior: 'smooth' });
+});
+$('#cardApi').addEventListener('click', () => gotoTab('supplier'));
 
+/* ---------------- Order ---------------- */
 function selectService(id) {
   SELECTED = SERVICES.find((s) => s.id === id);
   if (!SELECTED) return;
@@ -97,7 +373,7 @@ function selectService(id) {
   $('#orderServiceDesc').textContent = SELECTED.description || '';
   $('#orderPrice').textContent = rupiah(SELECTED.price);
   $('#orderMin').textContent = SELECTED.min;
-  $('#orderMax').textContent = SELECTED.max.toLocaleString('id-ID');
+  $('#orderMax').textContent = SELECTED.max.toLocaleString('en-US');
   $('#orderQty').min = SELECTED.min;
   $('#orderQty').max = SELECTED.max;
   $('#orderQty').value = Math.min(1000, SELECTED.max);
@@ -133,17 +409,18 @@ $('#orderSubmit').addEventListener('click', async () => {
     $('#resCode').textContent = order.code;
     $('#resService').textContent = order.serviceName;
     $('#resTarget').textContent = order.target;
-    $('#resQty').textContent = order.quantity.toLocaleString('id-ID');
+    $('#resQty').textContent = order.quantity.toLocaleString('en-US');
     $('#resTotal').textContent = rupiah(order.total);
-    $('#resStatus').textContent = order.status + ' (belum bayar)';
+    $('#resStatus').textContent = order.status + ' (unpaid)';
     $('#resPayText').textContent = SETTINGS.paymentText || '';
     const waText = encodeURIComponent(
-      `Halo admin sospanel, saya mau konfirmasi bayar.\nKode: ${order.code}\nLayanan: ${order.serviceName}\nTotal: ${rupiah(order.total)}`
+      `Hello sospanel admin, I want to confirm a payment.\nCode: ${order.code}\nService: ${order.serviceName}\nTotal: ${rupiah(order.total)}`
     );
     $('#resWa').href = `https://wa.me/${SETTINGS.waNumber || ''}?text=${waText}`;
     $('#orderBox').hidden = true;
     $('#orderResult').hidden = false;
     $('#orderResult').scrollIntoView({ behavior: 'smooth' });
+    loadStats();
   } catch (e) {
     const el = $('#orderError');
     el.textContent = e.message;
@@ -153,7 +430,7 @@ $('#orderSubmit').addEventListener('click', async () => {
   }
 });
 
-/* ---------------- Cek pesanan ---------------- */
+/* ---------------- Track order ---------------- */
 $('#checkBtn').addEventListener('click', async () => {
   const code = $('#checkCode').value.trim().toUpperCase();
   $('#checkError').hidden = true;
@@ -164,11 +441,11 @@ $('#checkBtn').addEventListener('click', async () => {
     $('#ckCode').textContent = order.code;
     $('#ckService').textContent = order.serviceName;
     $('#ckTarget').textContent = order.target;
-    $('#ckQty').textContent = order.quantity.toLocaleString('id-ID');
+    $('#ckQty').textContent = order.quantity.toLocaleString('en-US');
     $('#ckTotal').textContent = rupiah(order.total);
     $('#ckStatus').textContent = order.status;
     $('#ckStatus').className = 'status ' + order.status;
-    $('#ckPay').textContent = order.paymentStatus === 'Paid' ? 'Sudah bayar' : 'Belum bayar';
+    $('#ckPay').textContent = order.paymentStatus === 'Paid' ? 'Paid' : 'Unpaid';
     $('#ckQris').hidden = order.paymentStatus === 'Paid';
     $('#checkResult').hidden = false;
   } catch (e) {
@@ -239,22 +516,22 @@ async function loadAdminOrders() {
         <td><b>${o.code}</b></td>
         <td>${esc(o.serviceName)}<br><span class="muted small">${esc(o.platform)}</span></td>
         <td>${esc(o.target)}</td>
-        <td>${o.quantity.toLocaleString('id-ID')}</td>
+        <td>${o.quantity.toLocaleString('en-US')}</td>
         <td>${rupiah(o.total)}</td>
         <td><select data-status="${o.code}">
-          ${['Pending', 'Diproses', 'Selesai', 'Dibatalkan']
+          ${['Pending', 'Processing', 'Completed', 'Cancelled']
             .map((s) => `<option ${s === o.status ? 'selected' : ''}>${s}</option>`)
             .join('')}
         </select></td>
         <td><select data-pay="${o.code}">
-          <option value="Unpaid" ${o.paymentStatus === 'Unpaid' ? 'selected' : ''}>Belum</option>
-          <option value="Paid" ${o.paymentStatus === 'Paid' ? 'selected' : ''}>Lunas</option>
+          <option value="Unpaid" ${o.paymentStatus === 'Unpaid' ? 'selected' : ''}>Unpaid</option>
+          <option value="Paid" ${o.paymentStatus === 'Paid' ? 'selected' : ''}>Paid</option>
         </select></td>
         <td>${o.mtpOrderId ? '#' + o.mtpOrderId + (o.mtpStatus ? ' (' + esc(o.mtpStatus) + ')' : '') : '<span class="muted">—</span>'}</td>
-        <td class="muted small">${new Date(o.createdAt).toLocaleString('id-ID')}</td>
+        <td class="muted small">${new Date(o.createdAt).toLocaleString('en-US')}</td>
       </tr>`
       )
-      .join('') || '<tr><td colspan="9" class="muted">Belum ada pesanan.</td></tr>';
+      .join('') || '<tr><td colspan="9" class="muted">No orders yet.</td></tr>';
     $$('#ordersTable [data-status]').forEach((sel) =>
       sel.addEventListener('change', async () => {
         try {
@@ -265,7 +542,7 @@ async function loadAdminOrders() {
           });
           loadAdminOrders();
         } catch (e) {
-          alert('Gagal ubah status: ' + e.message);
+          alert('Failed to change status: ' + e.message);
           loadAdminOrders();
         }
       })
@@ -279,7 +556,7 @@ async function loadAdminOrders() {
             body: JSON.stringify({ paymentStatus: sel.value }),
           });
         } catch (e) {
-          alert('Gagal ubah status bayar: ' + e.message);
+          alert('Failed to change payment status: ' + e.message);
         }
       })
     );
@@ -295,17 +572,17 @@ async function loadAdminServices() {
     .map(
       (s) => `<div class="ref">
       <b>${esc(s.name)}</b> <span class="muted">(${esc(s.platform)} · ${esc(s.id)})</span><br>
-      ${rupiah(s.price)}/1K · Min ${s.min} · Maks ${s.max} · ${s.active ? 'Aktif' : 'Nonaktif'}
-      ${s.mtpServiceId ? ` · MTP #${s.mtpServiceId}` : ' · MTP: belum dipetakan'}<br>
-      <button class="btn small" data-edit="${s.id}">Edit harga</button>
-      <button class="btn small" data-toggle="${s.id}">${s.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
-      <button class="btn small" data-del="${s.id}">Hapus</button>
+      ${rupiah(s.price)}/1K · Min ${s.min} · Max ${s.max} · ${s.active ? 'Active' : 'Inactive'}
+      ${s.mtpServiceId ? ` · MTP #${s.mtpServiceId}` : ' · MTP: not mapped yet'}<br>
+      <button class="btn small" data-edit="${s.id}">Edit price</button>
+      <button class="btn small" data-toggle="${s.id}">${s.active ? 'Deactivate' : 'Activate'}</button>
+      <button class="btn small" data-del="${s.id}">Delete</button>
     </div>`
     )
     .join('');
   $$('#svcList [data-edit]').forEach((b) =>
     b.addEventListener('click', async () => {
-      const price = prompt('Harga baru per 1.000 (Rp):', '');
+      const price = prompt('New price per 1,000 (Rp):', '');
       if (price === null || price === '') return;
       await api('/api/admin/services/' + b.dataset.edit, {
         method: 'PUT',
@@ -331,7 +608,7 @@ async function loadAdminServices() {
   );
   $$('#svcList [data-del]').forEach((b) =>
     b.addEventListener('click', async () => {
-      if (!confirm('Hapus layanan ' + b.dataset.del + '?')) return;
+      if (!confirm('Delete service ' + b.dataset.del + '?')) return;
       await api('/api/admin/services/' + b.dataset.del, {
         method: 'DELETE',
         headers: adminHeaders(),
@@ -357,28 +634,28 @@ $('#nsAdd').addEventListener('click', async () => {
         description: $('#nsDesc').value.trim(),
       }),
     });
-    $('#svcMsg').textContent = 'Layanan ditambahkan.';
+    $('#svcMsg').textContent = 'Service added.';
     loadAdminServices();
     loadPublic();
   } catch (e) {
-    $('#svcMsg').textContent = 'Gagal: ' + e.message;
+    $('#svcMsg').textContent = 'Failed: ' + e.message;
   }
 });
 
-/* ---------- Pemasok (MTP) ---------- */
+/* ---------- Supplier (MTP) ---------- */
 $('#mtpTest').addEventListener('click', async () => {
-  $('#mtpMsg').textContent = 'Menghubungi pemasok...';
+  $('#mtpMsg').textContent = 'Contacting supplier...';
   try {
     const r = await api('/api/admin/mtp/test', { method: 'POST', headers: adminHeaders() });
-    $('#mtpBalance').textContent = `Saldo MTP: ${r.balance} ${r.currency}`;
-    $('#mtpMsg').textContent = 'Koneksi OK.';
+    $('#mtpBalance').textContent = `MTP Balance: ${r.balance} ${r.currency}`;
+    $('#mtpMsg').textContent = 'Connection OK.';
   } catch (e) {
-    $('#mtpMsg').textContent = 'Gagal: ' + e.message;
+    $('#mtpMsg').textContent = 'Failed: ' + e.message;
   }
 });
 
 $('#mtpSync').addEventListener('click', async () => {
-  $('#mtpMsg').textContent = 'Mengambil daftar layanan MTP...';
+  $('#mtpMsg').textContent = 'Fetching MTP service list...';
   try {
     const { services } = await api('/api/admin/mtp/services', { headers: adminHeaders() });
     const { services: catalog } = await api('/api/admin/services', { headers: adminHeaders() });
@@ -392,7 +669,7 @@ $('#mtpSync').addEventListener('click', async () => {
         <td>$${s.rate}</td>
         <td>${s.min}–${s.max}</td>
         <td><select data-map="${s.service}">
-          <option value="">— tidak dipetakan —</option>
+          <option value="">— not mapped —</option>
           ${catalog
             .map(
               (c) =>
@@ -412,24 +689,24 @@ $('#mtpSync').addEventListener('click', async () => {
           headers: adminHeaders(),
           body: JSON.stringify({ mtpServiceId: Number(sel.dataset.map) }),
         });
-        $('#mtpMsg').textContent = `Layanan MTP #${sel.dataset.map} dipetakan ke ${sel.value}.`;
+        $('#mtpMsg').textContent = `MTP service #${sel.dataset.map} mapped to ${sel.value}.`;
         loadAdminServices();
       })
     );
-    $('#mtpMsg').textContent = `Ditemukan ${services.length} layanan MTP. Pilih layanan katalog untuk dipetakan.`;
+    $('#mtpMsg').textContent = `Found ${services.length} MTP services. Pick a catalog service to map.`;
   } catch (e) {
-    $('#mtpMsg').textContent = 'Gagal sinkron: ' + e.message;
+    $('#mtpMsg').textContent = 'Failed to sync: ' + e.message;
   }
 });
 
 $('#mtpPoll').addEventListener('click', async () => {
-  $('#mtpMsg').textContent = 'Polling status order MTP...';
+  $('#mtpMsg').textContent = 'Polling MTP order status...';
   try {
     const r = await api('/api/admin/mtp/poll', { method: 'POST', headers: adminHeaders() });
-    $('#mtpMsg').textContent = `Dicek ${r.polled} order, ${r.updated.length} berubah status.`;
+    $('#mtpMsg').textContent = `Checked ${r.polled} orders, ${r.updated.length} changed status.`;
     loadAdminOrders();
   } catch (e) {
-    $('#mtpMsg').textContent = 'Gagal polling: ' + e.message;
+    $('#mtpMsg').textContent = 'Failed to poll: ' + e.message;
   }
 });
 
@@ -443,7 +720,7 @@ async function loadSupplierRefs() {
     .join('');
 }
 
-/* ---------- Pengaturan ---------- */
+/* ---------- Settings ---------- */
 async function loadAdminSettings() {
   const { settings } = await api('/api/admin/settings', { headers: adminHeaders() });
   $('#setAnnouncement').value = settings.announcement || '';
@@ -461,15 +738,15 @@ $('#setSave').addEventListener('click', async () => {
         waNumber: $('#setWa').value.trim(),
       }),
     });
-    $('#setMsg').textContent = 'Pengaturan disimpan.';
+    $('#setMsg').textContent = 'Settings saved.';
     loadPublic();
   } catch (e) {
-    $('#setMsg').textContent = 'Gagal: ' + e.message;
+    $('#setMsg').textContent = 'Failed: ' + e.message;
   }
 });
 
 /* ---------------- Init ---------------- */
 loadPublic().catch((e) => {
-  $('#serviceGrid').innerHTML = '<p class="error">Gagal memuat katalog: ' + esc(e.message) + '</p>';
+  $('#serviceGrid').innerHTML = '<p class="error">Failed to load catalog: ' + esc(e.message) + '</p>';
 });
 if (ADMIN_TOKEN) showAdmin(true);

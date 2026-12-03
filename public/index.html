@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,165 +8,250 @@
 </head>
 <body>
 <header class="topbar">
-  <div class="brand">sospanel</div>
-  <div class="tagline">Like &middot; View &middot; Followers — Bayar QRIS</div>
-  <nav class="tabs">
-    <button data-tab="katalog" class="active">Katalog</button>
-    <button data-tab="cek">Cek Pesanan</button>
-    <button data-tab="kelola">Kelola</button>
-  </nav>
+  <div class="brand-row">
+    <div class="logo-mark">S</div>
+    <div class="brand">sospanel</div>
+    <div class="spacer"></div>
+    <button id="registerBtn" class="btn-register">Register</button>
+    <button id="menuBtn" class="menu-btn" aria-label="Menu">&#9776; Menu</button>
+  </div>
+  <div id="menuOverlay" class="menu-overlay" hidden></div>
+  <aside id="menuDrawer" class="menu-drawer" hidden>
+    <div class="drawer-head">
+      <span>&#9889; sospanel</span>
+      <button id="menuClose" class="drawer-close" aria-label="Close menu">&times; Menu</button>
+    </div>
+    <div class="drawer-greet">Hello, <b>Guest</b><span class="drawer-balance">Balance <b>Rp0</b></span></div>
+    <button class="drawer-item" data-goto="cek"><span class="di-ic">&#128196;</span>Order History</button>
+    <button class="drawer-item" data-goto="katalog"><span class="di-ic">&#9776;</span>Price List</button>
+    <button class="drawer-item" data-goto="topup"><span class="di-ic">&#128179;</span>Top Up</button>
+    <button class="drawer-item" data-goto="cek"><span class="di-ic">&#128269;</span>Track Order</button>
+    <button class="drawer-item" data-goto="supplier"><span class="di-ic">&lt;/&gt;</span>API Doc</button>
+    <button class="drawer-item" data-goto="kelola"><span class="di-ic">&#128100;</span>Profile</button>
+    <button class="drawer-item" id="drawerLogout"><span class="di-ic">&#10142;</span>Log Out</button>
+  </aside>
 </header>
 
+<div class="greet">Hello, <b>Guest</b></div>
 <div id="announcement" class="announcement" hidden></div>
 
 <main>
-  <!-- ============ KATALOG ============ -->
+  <!-- ============ CATALOG ============ -->
   <section id="tab-katalog" class="tab active">
-    <div id="catChips" class="chips"></div>
+    <div class="search-row">
+      <button id="favBtn" class="fav-pill">&#10084; Favorites</button>
+      <div class="search-box">
+        <input id="searchInput" type="text" placeholder="Search services..." autocomplete="off">
+        <button id="searchBtn" class="search-btn" aria-label="Search">&#128269;</button>
+      </div>
+    </div>
+
+    <h2 class="section-title">Choose Category</h2>
+    <div id="catChips" class="cat-circles"></div>
+
     <div id="serviceGrid" class="grid"></div>
 
     <div id="orderBox" class="card" hidden>
-      <h2>Pesan: <span id="orderServiceName"></span></h2>
+      <h2>Order: <span id="orderServiceName"></span></h2>
       <p class="muted"><span id="orderServiceDesc"></span></p>
-      <p>Harga: <strong id="orderPrice"></strong> / 1.000 &middot; Min <span id="orderMin"></span> &middot; Maks <span id="orderMax"></span></p>
+      <p>Price: <strong id="orderPrice"></strong> / 1,000 &middot; Min <span id="orderMin"></span> &middot; Max <span id="orderMax"></span></p>
       <label>Target (link / username)
-        <input id="orderTarget" type="text" placeholder="cth: https://instagram.com/username atau @username" autocomplete="off">
+        <input id="orderTarget" type="text" placeholder="e.g. https://instagram.com/username or @username" autocomplete="off">
       </label>
-      <label>Jumlah
+      <label>Quantity
         <input id="orderQty" type="number" min="1" value="1000">
       </label>
       <p class="total">Total: <strong id="orderTotal">Rp0</strong></p>
-      <p class="muted small">Pembayaran: QRIS only.</p>
-      <button id="orderSubmit" class="btn primary">Buat Pesanan</button>
+      <p class="muted small">Payment: QRIS only.</p>
+      <button id="orderSubmit" class="btn primary">Create Order</button>
       <p id="orderError" class="error" hidden></p>
     </div>
 
     <div id="orderResult" class="card" hidden>
-      <h2>Pesanan Dibuat!</h2>
-      <p>Kode pesanan: <strong id="resCode" class="code"></strong></p>
-      <p>Layanan: <span id="resService"></span></p>
+      <h2>Order Created!</h2>
+      <p>Order code: <strong id="resCode" class="code"></strong></p>
+      <p>Service: <span id="resService"></span></p>
       <p>Target: <span id="resTarget"></span></p>
-      <p>Jumlah: <span id="resQty"></span></p>
-      <p>Total yang harus dibayar: <strong id="resTotal"></strong></p>
+      <p>Quantity: <span id="resQty"></span></p>
+      <p>Total to pay: <strong id="resTotal"></strong></p>
       <p>Status: <span id="resStatus"></span></p>
       <div class="qris">
-        <img src="/qris.jpg" alt="QRIS sospanel">
+        <img src="/qris.jpg" alt="sospanel QRIS">
         <p id="resPayText" class="muted"></p>
-        <p class="warn">QRIS ini tanpa nominal — bayar SESUAI total pesanan di atas.</p>
+        <p class="warn">This QRIS has no fixed amount — pay EXACTLY the order total above.</p>
       </div>
-      <a id="resWa" class="btn" target="_blank" rel="noopener">Konfirmasi via WhatsApp</a>
-      <p class="muted small">Simpan kode pesanan di atas untuk mengecek status di tab Cek Pesanan.</p>
+      <a id="resWa" class="btn" target="_blank" rel="noopener">Confirm via WhatsApp</a>
+      <p class="muted small">Save the order code above to check its status in the Track tab.</p>
+    </div>
+
+    <div class="info-grid">
+      <button class="info-card" id="cardTopup">
+        <span class="info-ic">&#128179;</span>
+        <b>Top Up Balance</b>
+        <span class="muted">Pay with QRIS, fast</span>
+      </button>
+      <button class="info-card" id="cardCatalog">
+        <span class="info-ic">&#128722;</span>
+        <b>Open Catalog</b>
+        <span class="muted">View all services</span>
+      </button>
+      <button class="info-card" id="cardApi">
+        <span class="info-ic">&#60;/&#62;</span>
+        <b>API Key</b>
+        <span class="muted">Connect your panel</span>
+      </button>
+      <button class="info-card" id="cardHelp">
+        <span class="info-ic">?</span>
+        <b>Help Center</b>
+        <span class="muted">FAQ &amp; admin contact</span>
+      </button>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <span class="muted">Active Orders</span>
+        <b id="statActive">0</b>
+        <span class="muted small">Currently being processed.</span>
+      </div>
+      <div class="stat-card">
+        <span class="muted">Total Orders</span>
+        <b id="statTotal">0</b>
+        <span class="muted small">All orders since launch.</span>
+      </div>
+      <div class="stat-card wide">
+        <span class="muted">Spending (30 Days)</span>
+        <b id="statSpent">Rp0</b>
+        <span class="muted small">Total spending in the last 30 days.</span>
+      </div>
     </div>
   </section>
 
-  <!-- ============ CEK PESANAN ============ -->
+  <!-- ============ TRACK ORDER ============ -->
   <section id="tab-cek" class="tab">
     <div class="card">
-      <h2>Cek Pesanan</h2>
-      <label>Kode pesanan
-        <input id="checkCode" type="text" placeholder="cth: SOS-AB12CD" autocomplete="off">
+      <h2>Track Order</h2>
+      <label>Order code
+        <input id="checkCode" type="text" placeholder="e.g. SOS-AB12CD" autocomplete="off">
       </label>
-      <button id="checkBtn" class="btn primary">Cek Status</button>
+      <button id="checkBtn" class="btn primary">Check Status</button>
       <p id="checkError" class="error" hidden></p>
       <div id="checkResult" hidden>
-        <p>Kode: <strong id="ckCode" class="code"></strong></p>
-        <p>Layanan: <span id="ckService"></span></p>
+        <p>Code: <strong id="ckCode" class="code"></strong></p>
+        <p>Service: <span id="ckService"></span></p>
         <p>Target: <span id="ckTarget"></span></p>
-        <p>Jumlah: <span id="ckQty"></span></p>
+        <p>Quantity: <span id="ckQty"></span></p>
         <p>Total: <strong id="ckTotal"></strong></p>
-        <p>Status pesanan: <strong id="ckStatus"></strong></p>
-        <p>Status bayar: <strong id="ckPay"></strong></p>
+        <p>Order status: <strong id="ckStatus"></strong></p>
+        <p>Payment status: <strong id="ckPay"></strong></p>
         <div id="ckQris" class="qris" hidden>
-          <img src="/qris.jpg" alt="QRIS sospanel">
-          <p class="muted">Belum bayar — scan QRIS dan bayar sesuai total di atas.</p>
+          <img src="/qris.jpg" alt="sospanel QRIS">
+          <p class="muted">Not paid yet — scan the QRIS and pay the total above.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ============ KELOLA (ADMIN) ============ -->
+  <!-- ============ MANAGE (ADMIN) ============ -->
   <section id="tab-kelola" class="tab">
     <div id="pinBox" class="card">
-      <h2>Menu Kelola (Owner)</h2>
-      <label>PIN Admin
-        <input id="pinInput" type="password" placeholder="Masukkan PIN admin" autocomplete="off">
+      <h2>Manage (Owner)</h2>
+      <label>Admin PIN
+        <input id="pinInput" type="password" placeholder="Enter admin PIN" autocomplete="off">
       </label>
-      <button id="pinBtn" class="btn primary">Masuk</button>
+      <button id="pinBtn" class="btn primary">Log In</button>
       <p id="pinError" class="error" hidden></p>
-      <p class="muted small">PIN default: 123456 — segera ganti lewat env var ADMIN_PIN di Render.</p>
+      <p class="muted small">Default PIN: 123456 — change it via the ADMIN_PIN env var on Render.</p>
     </div>
 
     <div id="adminBox" hidden>
       <div class="admin-nav">
-        <button data-admin="orders" class="active">Pesanan</button>
-        <button data-admin="services">Layanan</button>
-        <button data-admin="supplier">Pemasok</button>
-        <button data-admin="settings">Pengaturan</button>
-        <button id="logoutBtn" class="right">Keluar</button>
+        <button data-admin="orders" class="active">Orders</button>
+        <button data-admin="services">Services</button>
+        <button data-admin="supplier">Supplier</button>
+        <button data-admin="settings">Settings</button>
+        <button id="logoutBtn" class="right">Log Out</button>
       </div>
 
       <div id="admin-orders" class="admin-panel">
-        <h3>Daftar Pesanan</h3>
-        <button id="refreshOrders" class="btn small">Muat Ulang</button>
+        <h3>Order List</h3>
+        <button id="refreshOrders" class="btn small">Reload</button>
         <div class="table-wrap"><table id="ordersTable">
-          <thead><tr><th>Kode</th><th>Layanan</th><th>Target</th><th>Jml</th><th>Total</th><th>Status</th><th>Bayar</th><th>MTP</th><th>Waktu</th></tr></thead>
+          <thead><tr><th>Code</th><th>Service</th><th>Target</th><th>Qty</th><th>Total</th><th>Status</th><th>Payment</th><th>MTP</th><th>Time</th></tr></thead>
           <tbody></tbody>
         </table></div>
       </div>
 
       <div id="admin-services" class="admin-panel" hidden>
-        <h3>Layanan Katalog</h3>
+        <h3>Catalog Services</h3>
         <div id="svcList"></div>
-        <h4>Tambah Layanan</h4>
+        <h4>Add Service</h4>
         <div class="form-grid">
-          <input id="nsId" placeholder="id (cth: ig-reels)">
-          <input id="nsName" placeholder="Nama layanan">
+          <input id="nsId" placeholder="id (e.g. ig-reels)">
+          <input id="nsName" placeholder="Service name">
           <input id="nsPlatform" placeholder="Platform (Instagram/TikTok/...)">
-          <input id="nsPrice" type="number" placeholder="Harga /1K (Rp)">
+          <input id="nsPrice" type="number" placeholder="Price /1K (Rp)">
           <input id="nsMin" type="number" placeholder="Min">
-          <input id="nsMax" type="number" placeholder="Maks">
-          <input id="nsDesc" placeholder="Deskripsi">
-          <button id="nsAdd" class="btn primary">Tambah</button>
+          <input id="nsMax" type="number" placeholder="Max">
+          <input id="nsDesc" placeholder="Description">
+          <button id="nsAdd" class="btn primary">Add</button>
         </div>
         <p id="svcMsg" class="muted"></p>
       </div>
 
       <div id="admin-supplier" class="admin-panel" hidden>
-        <h3>Pemasok — MoreThanPanel (API v2)</h3>
-        <p class="muted">Endpoint: <code>https://morethanpanel.com/api/v2</code> (diatur via env <code>MTP_API_URL</code>).
-        API key dibaca dari env <code>MTP_API_KEY</code> di server — tidak pernah tampil di sini.</p>
-        <button id="mtpTest" class="btn">Tes Koneksi (cek saldo)</button>
+        <h3>Supplier — MoreThanPanel (API v2)</h3>
+        <p class="muted">Endpoint: <code>https://morethanpanel.com/api/v2</code> (set via env <code>MTP_API_URL</code>).
+        The API key is read from the <code>MTP_API_KEY</code> env var on the server — it is never shown here.</p>
+        <button id="mtpTest" class="btn">Test Connection (check balance)</button>
         <span id="mtpBalance" class="muted"></span>
-        <button id="mtpSync" class="btn">Sinkron Layanan MTP</button>
-        <button id="mtpPoll" class="btn">Poll Status Order MTP</button>
+        <button id="mtpSync" class="btn">Sync MTP Services</button>
+        <button id="mtpPoll" class="btn">Poll MTP Order Status</button>
         <p id="mtpMsg" class="muted"></p>
         <div class="table-wrap"><table id="mtpTable" hidden>
-          <thead><tr><th>ID MTP</th><th>Nama</th><th>Kategori</th><th>Rate ($/1K)</th><th>Min–Maks</th><th>Petakan ke layanan katalog</th></tr></thead>
+          <thead><tr><th>MTP ID</th><th>Name</th><th>Category</th><th>Rate ($/1K)</th><th>Min–Max</th><th>Map to catalog service</th></tr></thead>
           <tbody></tbody>
         </table></div>
-        <h4>Referensi Pemasok Lain</h4>
+        <h4>Other Supplier References</h4>
         <div id="supplierRefs"></div>
       </div>
 
       <div id="admin-settings" class="admin-panel" hidden>
-        <h3>Pengaturan</h3>
-        <label>Pengumuman
+        <h3>Settings</h3>
+        <label>Announcement
           <input id="setAnnouncement" type="text">
         </label>
-        <label>Teks instruksi bayar (QRIS)
+        <label>Payment instruction text (QRIS)
           <textarea id="setPayText" rows="4"></textarea>
         </label>
-        <label>Nomor WA admin (format internasional, cth: 6281234567890)
+        <label>Admin WA number (international format, e.g. 6281234567890)
           <input id="setWa" type="text">
         </label>
-        <button id="setSave" class="btn primary">Simpan Pengaturan</button>
+        <button id="setSave" class="btn primary">Save Settings</button>
         <p id="setMsg" class="muted"></p>
       </div>
     </div>
   </section>
 </main>
 
-<footer class="footer muted small">sospanel — pembayaran QRIS only. Konfirmasi bayar manual via WhatsApp admin.</footer>
+<footer class="footer">
+  <div class="foot-links">
+    <button data-goto="katalog">Catalog</button>
+    <button data-goto="katalog">Price List</button>
+    <button data-goto="cek">Track Order</button>
+    <button data-goto="kelola">Log In</button>
+    <button id="footRegister">Register</button>
+  </div>
+  <p class="muted small">sospanel — SMM panel for followers, likes &amp; views on all platforms. QRIS payments only. Manual payment confirmation via WhatsApp admin.</p>
+</footer>
+
+<nav class="bottomnav">
+  <button data-nav="katalog" class="active"><span class="bn-ic">&#9783;</span>Catalog</button>
+  <button data-nav="topup"><span class="bn-ic">+</span>Top Up</button>
+  <button data-nav="order" class="center"><span class="bn-ic">&#9889;</span>Order</button>
+  <button data-nav="cek"><span class="bn-ic">&#8981;</span>Track</button>
+  <button data-nav="kelola"><span class="bn-ic">&#128100;</span>Profile</button>
+</nav>
+
 <script src="/app.js"></script>
 </body>
 </html>
