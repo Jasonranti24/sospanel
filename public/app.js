@@ -62,14 +62,8 @@ function showTab(id) {
 }
 $$('.bottomnav button').forEach((b) =>
   b.addEventListener('click', () => {
+    if (b.dataset.href) return; // handled by the data-href handler below
     const nav = b.dataset.nav;
-    if (nav === 'topup') {
-      showTab('katalog');
-      const card = $('#cardTopup');
-      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      flashAnnouncement('Pay per order with QRIS — no top-up needed.');
-      return;
-    }
     if (nav === 'order') {
       showTab('katalog');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -86,12 +80,6 @@ function flashAnnouncement(text) {
 }
 function gotoTab(id) {
   closeDrawer();
-  if (id === 'topup') {
-    showTab('katalog');
-    const card = $('#cardTopup');
-    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    return;
-  }
   if (id === 'supplier') {
     showTab('kelola');
     if (ADMIN_TOKEN) {
@@ -106,6 +94,9 @@ function gotoTab(id) {
   showTab(id);
 }
 $$('[data-goto]').forEach((b) => b.addEventListener('click', () => gotoTab(b.dataset.goto)));
+$$('[data-href]').forEach((b) =>
+  b.addEventListener('click', () => { window.location.href = b.dataset.href; })
+);
 /* ---------------- Google sign-in ---------------- */
 let ME = null;
 function applyMe(user) {
@@ -310,6 +301,15 @@ function filteredServices() {
 
 function renderGrid() {
   const list = filteredServices();
+  // In "All", services stay hidden until the user picks a platform
+  // (or searches / opens Favorites) — the grid appears on tap.
+  if (CAT === 'All' && !QUERY.trim() && !FAV_ONLY) {
+    $('#serviceGrid').innerHTML =
+      '<div class="pick-hint"><span class="pick-hint-ic">&#128070;</span>' +
+      '<b>Choose a platform above</b>' +
+      '<span>Tap Instagram, TikTok, YouTube or another platform to see its services.</span></div>';
+    return;
+  }
   $('#serviceGrid').innerHTML = list.length
     ? list
         .map((s) => {
@@ -357,8 +357,7 @@ $('#favBtn').addEventListener('click', () => {
 });
 
 $('#cardTopup').addEventListener('click', () => {
-  flashAnnouncement('Pay per order with QRIS — no top-up needed. Pick a service below to order.');
-  $('#serviceGrid').scrollIntoView({ behavior: 'smooth' });
+  window.location.href = '/topup';
 });
 $('#cardCatalog').addEventListener('click', () => {
   $('#serviceGrid').scrollIntoView({ behavior: 'smooth' });
@@ -464,6 +463,7 @@ function showAdmin(loggedIn) {
   $('#adminBox').hidden = !loggedIn;
   if (loggedIn) {
     loadAdminOrders();
+    loadAdminTopups();
     loadAdminServices();
     loadAdminSettings();
     loadSupplierRefs();
@@ -565,6 +565,62 @@ async function loadAdminOrders() {
   }
 }
 $('#refreshOrders').addEventListener('click', loadAdminOrders);
+
+async function loadAdminTopups() {
+  try {
+    const { topups } = await api('/api/admin/topups', { headers: adminHeaders() });
+    const tb = $('#topupsTable tbody');
+    tb.innerHTML = topups
+      .map(
+        (t) => `<tr>
+        <td><b>${t.code}</b></td>
+        <td>${rupiah(t.amount)}</td>
+        <td><select data-tstatus="${t.code}">
+          ${['Pending', 'Completed', 'Cancelled']
+            .map((s) => `<option ${s === t.status ? 'selected' : ''}>${s}</option>`)
+            .join('')}
+        </select></td>
+        <td><select data-tpay="${t.code}">
+          <option value="Unpaid" ${t.paymentStatus === 'Unpaid' ? 'selected' : ''}>Unpaid</option>
+          <option value="Paid" ${t.paymentStatus === 'Paid' ? 'selected' : ''}>Paid</option>
+        </select></td>
+        <td class="muted small">${new Date(t.createdAt).toLocaleString('en-US')}</td>
+      </tr>`
+      )
+      .join('') || '<tr><td colspan="5" class="muted">No top-ups yet.</td></tr>';
+    $$('#topupsTable [data-tstatus]').forEach((sel) =>
+      sel.addEventListener('change', async () => {
+        try {
+          await api('/api/admin/topups/' + sel.dataset.tstatus, {
+            method: 'PATCH',
+            headers: adminHeaders(),
+            body: JSON.stringify({ status: sel.value }),
+          });
+          loadAdminTopups();
+        } catch (e) {
+          alert('Failed to change status: ' + e.message);
+          loadAdminTopups();
+        }
+      })
+    );
+    $$('#topupsTable [data-tpay]').forEach((sel) =>
+      sel.addEventListener('change', async () => {
+        try {
+          await api('/api/admin/topups/' + sel.dataset.tpay, {
+            method: 'PATCH',
+            headers: adminHeaders(),
+            body: JSON.stringify({ paymentStatus: sel.value }),
+          });
+        } catch (e) {
+          alert('Failed to change payment status: ' + e.message);
+        }
+      })
+    );
+  } catch (e) {
+    if (e.message.includes('Unauthorized')) showAdmin(false);
+  }
+}
+$('#refreshTopups').addEventListener('click', loadAdminTopups);
 
 async function loadAdminServices() {
   const { services } = await api('/api/admin/services', { headers: adminHeaders() });
@@ -746,6 +802,9 @@ $('#setSave').addEventListener('click', async () => {
 });
 
 /* ---------------- Init ---------------- */
+// Deep link from the Top Up page: /?tab=cek or /?tab=kelola
+const initialTab = new URLSearchParams(location.search).get('tab');
+if (initialTab && ['katalog', 'cek', 'kelola'].includes(initialTab)) showTab(initialTab);
 loadPublic().catch((e) => {
   $('#serviceGrid').innerHTML = '<p class="error">Failed to load catalog: ' + esc(e.message) + '</p>';
 });

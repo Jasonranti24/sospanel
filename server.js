@@ -71,6 +71,7 @@ function bootstrap() {
   const servicesFile = path.join(DATA_DIR, 'services.json');
   const settingsFile = path.join(DATA_DIR, 'settings.json');
   const ordersFile = path.join(DATA_DIR, 'orders.json');
+  const topupsFile = path.join(DATA_DIR, 'topups.json');
   if (!fs.existsSync(servicesFile)) {
     const seed = loadJson(path.join(SEED_DIR, 'services.json'), []);
     saveJson(servicesFile, seed);
@@ -80,6 +81,7 @@ function bootstrap() {
     saveJson(settingsFile, seed);
   }
   if (!fs.existsSync(ordersFile)) saveJson(ordersFile, []);
+  if (!fs.existsSync(topupsFile)) saveJson(topupsFile, []);
 }
 
 function getServices() {
@@ -99,6 +101,12 @@ function getOrders() {
 }
 function setOrders(list) {
   saveJson(path.join(DATA_DIR, 'orders.json'), list);
+}
+function getTopups() {
+  return loadJson(path.join(DATA_DIR, 'topups.json'), []);
+}
+function setTopups(list) {
+  saveJson(path.join(DATA_DIR, 'topups.json'), list);
 }
 
 /* ------------------------------------------------------------------ */
@@ -196,6 +204,15 @@ function randomCode() {
   return 'SOS-' + out;
 }
 
+function randomTopupCode() {
+  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 6; i++) {
+    out += alphabet[crypto.randomInt(alphabet.length)];
+  }
+  return 'TOP-' + out;
+}
+
 function publicOrder(o) {
   // Field yang boleh dilihat customer. mtpOrderId tidak diekspos ke customer
   // biasa? Kode order MTP tidak sensitif, tapi tetap disembunyikan.
@@ -247,7 +264,7 @@ const MIME = {
 
 function serveStatic(req, res) {
   const urlPath = decodeURIComponent(req.url.split('?')[0]);
-  let rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+  let rel = urlPath === '/' ? 'index.html' : urlPath === '/topup' ? 'topup.html' : urlPath.replace(/^\/+/, '');
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR)) {
     res.writeHead(403);
@@ -547,6 +564,34 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { order: publicOrder(order) });
     }
 
+    /* --- Publik: buat top-up (halaman khusus /topup) --- */
+    if (m === 'POST' && p === '/api/topups') {
+      const body = await readBody(req);
+      const amount = Number(body.amount);
+      if (!Number.isInteger(amount) || amount < 10000 || amount > 10000000) {
+        return sendJson(res, 400, { error: 'Top-up amount must be Rp10.000–Rp10.000.000' });
+      }
+      const topup = {
+        code: randomTopupCode(),
+        amount,
+        status: 'Pending',
+        paymentStatus: 'Unpaid',
+        createdAt: new Date().toISOString(),
+      };
+      const topups = getTopups();
+      topups.unshift(topup);
+      setTopups(topups);
+      return sendJson(res, 201, { topup });
+    }
+
+    /* --- Publik: cek top-up --- */
+    if (m === 'GET' && p.startsWith('/api/topups/')) {
+      const code = decodeURIComponent(p.slice('/api/topups/'.length)).toUpperCase().trim();
+      const topup = getTopups().find((t) => t.code === code);
+      if (!topup) return sendJson(res, 404, { error: 'Top-up code not found' });
+      return sendJson(res, 200, { topup });
+    }
+
     /* --- Admin: login PIN --- */
     if (m === 'POST' && p === '/api/admin/login') {
       const body = await readBody(req);
@@ -565,6 +610,34 @@ const server = http.createServer(async (req, res) => {
       /* Daftar pesanan (owner) */
       if (m === 'GET' && p === '/api/admin/orders') {
         return sendJson(res, 200, { orders: getOrders() });
+      }
+
+      /* Daftar top-up (owner) */
+      if (m === 'GET' && p === '/api/admin/topups') {
+        return sendJson(res, 200, { topups: getTopups() });
+      }
+
+      /* Ubah status / status bayar top-up. */
+      if (m === 'PATCH' && p.startsWith('/api/admin/topups/')) {
+        const code = decodeURIComponent(p.slice('/api/admin/topups/'.length)).toUpperCase();
+        const body = await readBody(req);
+        const topups = getTopups();
+        const topup = topups.find((t) => t.code === code);
+        if (!topup) return sendJson(res, 404, { error: 'Top-up not found' });
+        if (body.paymentStatus !== undefined) {
+          if (!['Unpaid', 'Paid'].includes(body.paymentStatus)) {
+            return sendJson(res, 400, { error: 'paymentStatus must be Unpaid/Paid' });
+          }
+          topup.paymentStatus = body.paymentStatus;
+        }
+        if (body.status !== undefined) {
+          if (!['Pending', 'Completed', 'Cancelled'].includes(body.status)) {
+            return sendJson(res, 400, { error: 'Invalid status' });
+          }
+          topup.status = body.status;
+        }
+        setTopups(topups);
+        return sendJson(res, 200, { topup });
       }
 
       /* Ubah status / status bayar pesanan.

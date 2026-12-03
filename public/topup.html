@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Top Up — sospanel</title>
+<link rel="icon" href="/img/sospanel-profile.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand-row">
+    <a href="/" class="brand-home"><img class="logo-mark-img" src="/img/sospanel-profile.png" alt="sospanel"></a>
+    <div class="brand">sospanel</div>
+    <div class="spacer"></div>
+    <a href="/" class="btn-register topup-catalog-link">Catalog</a>
+  </div>
+</header>
+
+<main class="topup-page">
+  <div class="balance-hero">
+    <span class="muted">Your Balance</span>
+    <b id="topupBalance">Rp0</b>
+    <span class="small">Top up with QRIS — balance is added after the admin confirms your payment.</span>
+  </div>
+
+  <div class="card topup-card">
+    <h2>Top Up Balance</h2>
+    <p class="muted">Choose an amount, pay with QRIS, then confirm on WhatsApp.</p>
+    <div class="amount-grid" id="amountGrid">
+      <button data-amount="10000" class="active">Rp10.000</button>
+      <button data-amount="25000">Rp25.000</button>
+      <button data-amount="50000">Rp50.000</button>
+      <button data-amount="100000">Rp100.000</button>
+      <button data-amount="250000">Rp250.000</button>
+      <button data-amount="500000">Rp500.000</button>
+    </div>
+    <label>Or enter a custom amount (Rp)
+      <input id="topupCustom" type="number" min="10000" max="10000000" placeholder="e.g. 75000" autocomplete="off">
+    </label>
+    <p class="total">Top-up amount: <strong id="topupTotal">Rp10.000</strong></p>
+    <p class="muted small">Payment: QRIS only. Minimum Rp10.000.</p>
+    <button id="topupSubmit" class="btn primary">Create Top-Up</button>
+    <p id="topupError" class="error" hidden></p>
+  </div>
+
+  <div id="topupResult" class="card" hidden>
+    <h2>Top-Up Created!</h2>
+    <p>Top-up code: <strong id="tpCode" class="code"></strong></p>
+    <p>Amount: <strong id="tpAmount"></strong></p>
+    <p>Status: <span id="tpStatus"></span></p>
+    <div class="qris">
+      <img src="/qris.jpg" alt="sospanel QRIS">
+      <p id="tpPayText" class="muted"></p>
+      <p class="warn">This QRIS has no fixed amount — pay EXACTLY the amount above.</p>
+    </div>
+    <a id="tpWa" class="btn" target="_blank" rel="noopener">Confirm via WhatsApp</a>
+    <p class="muted small">Save your top-up code. After the admin confirms, your balance is added.</p>
+  </div>
+
+  <div class="card">
+    <h2>Check Top-Up Status</h2>
+    <label>Top-up code
+      <input id="tpCheckCode" type="text" placeholder="e.g. TOP-AB12CD" autocomplete="off">
+    </label>
+    <button id="tpCheckBtn" class="btn primary">Check Status</button>
+    <p id="tpCheckError" class="error" hidden></p>
+    <div id="tpCheckResult" hidden>
+      <p>Code: <strong id="tckCode" class="code"></strong></p>
+      <p>Amount: <strong id="tckAmount"></strong></p>
+      <p>Status: <strong id="tckStatus"></strong></p>
+      <p>Payment: <strong id="tckPay"></strong></p>
+    </div>
+  </div>
+
+  <p class="center"><a href="/">&larr; Back to Catalog</a></p>
+</main>
+
+<nav class="bottomnav">
+  <button data-href="/"><span class="bn-ic">&#9783;</span>Catalog</button>
+  <button data-href="/topup" class="active"><span class="bn-ic">+</span>Top Up</button>
+  <button data-href="/" class="center"><span class="bn-ic">&#9889;</span>Order</button>
+  <button data-href="/?tab=cek"><span class="bn-ic">&#8981;</span>Track</button>
+  <button data-href="/?tab=kelola"><span class="bn-ic">&#128100;</span>Profile</button>
+</nav>
+
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const rupiah = (n) => 'Rp' + Number(n || 0).toLocaleString('en-US');
+let SETTINGS = {};
+let AMOUNT = 10000;
+
+async function api(path, opts) {
+  const res = await fetch(path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...(opts || {}),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+function updateTotal() {
+  $('#topupTotal').textContent = rupiah(AMOUNT);
+}
+document.querySelectorAll('#amountGrid button').forEach((b) =>
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#amountGrid button').forEach((x) => x.classList.remove('active'));
+    b.classList.add('active');
+    $('#topupCustom').value = '';
+    AMOUNT = Number(b.dataset.amount);
+    updateTotal();
+  })
+);
+$('#topupCustom').addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  if (v > 0) {
+    document.querySelectorAll('#amountGrid button').forEach((x) => x.classList.remove('active'));
+    AMOUNT = v;
+    updateTotal();
+  }
+});
+$('#topupSubmit').addEventListener('click', async () => {
+  const btn = $('#topupSubmit');
+  btn.disabled = true;
+  $('#topupError').hidden = true;
+  try {
+    const { topup } = await api('/api/topups', {
+      method: 'POST',
+      body: JSON.stringify({ amount: AMOUNT }),
+    });
+    $('#tpCode').textContent = topup.code;
+    $('#tpAmount').textContent = rupiah(topup.amount);
+    $('#tpStatus').textContent = topup.status + ' (unpaid)';
+    $('#tpPayText').textContent = SETTINGS.paymentText || '';
+    const waText = encodeURIComponent(
+      `Hello sospanel admin, I want to confirm a top-up.\nCode: ${topup.code}\nAmount: ${rupiah(topup.amount)}`
+    );
+    $('#tpWa').href = `https://wa.me/${SETTINGS.waNumber || ''}?text=${waText}`;
+    $('#topupResult').hidden = false;
+    $('#topupResult').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) {
+    const el = $('#topupError');
+    el.textContent = e.message;
+    el.hidden = false;
+  } finally {
+    btn.disabled = false;
+  }
+});
+$('#tpCheckBtn').addEventListener('click', async () => {
+  const code = $('#tpCheckCode').value.trim().toUpperCase();
+  $('#tpCheckError').hidden = true;
+  $('#tpCheckResult').hidden = true;
+  if (!code) return;
+  try {
+    const { topup } = await api('/api/topups/' + encodeURIComponent(code));
+    $('#tckCode').textContent = topup.code;
+    $('#tckAmount').textContent = rupiah(topup.amount);
+    $('#tckStatus').textContent = topup.status;
+    $('#tckPay').textContent = topup.paymentStatus === 'Paid' ? 'Paid' : 'Unpaid';
+    $('#tpCheckResult').hidden = false;
+  } catch (e) {
+    const el = $('#tpCheckError');
+    el.textContent = e.message;
+    el.hidden = false;
+  }
+});
+$('#tpCheckCode').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') $('#tpCheckBtn').click();
+});
+document.querySelectorAll('[data-href]').forEach((b) =>
+  b.addEventListener('click', () => { window.location.href = b.dataset.href; })
+);
+api('/api/settings').then((s) => { SETTINGS = s || {}; }).catch(() => {});
+updateTotal();
+</script>
+</body>
+</html>

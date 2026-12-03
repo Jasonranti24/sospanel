@@ -4,12 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>sospanel — Like, View &amp; Followers</title>
+<link rel="icon" href="/img/sospanel-profile.png">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header class="topbar">
   <div class="brand-row">
-    <div class="logo-mark">S</div>
+    <div class="logo-mark"><img src="/img/sospanel-profile.png" alt="sospanel"></div>
     <div class="brand">sospanel</div>
     <div class="spacer"></div>
     <button id="registerBtn" class="btn-register">Register</button>
@@ -18,13 +19,13 @@
   <div id="menuOverlay" class="menu-overlay" hidden></div>
   <aside id="menuDrawer" class="menu-drawer" hidden>
     <div class="drawer-head">
-      <span>&#9889; sospanel</span>
+      <span class="drawer-brand"><img src="/img/sospanel-profile.png" alt="">sospanel</span>
       <button id="menuClose" class="drawer-close" aria-label="Close menu">&times; Menu</button>
     </div>
     <div class="drawer-greet">Hello, <b>Guest</b><span class="drawer-balance">Balance <b>Rp0</b></span></div>
     <button class="drawer-item" data-goto="cek"><span class="di-ic">&#128196;</span>Order History</button>
     <button class="drawer-item" data-goto="katalog"><span class="di-ic">&#9776;</span>Price List</button>
-    <button class="drawer-item" data-goto="topup"><span class="di-ic">&#128179;</span>Top Up</button>
+    <button class="drawer-item" data-href="/topup"><span class="di-ic">&#128179;</span>Top Up</button>
     <button class="drawer-item" data-goto="cek"><span class="di-ic">&#128269;</span>Track Order</button>
     <button class="drawer-item" data-goto="supplier"><span class="di-ic">&lt;/&gt;</span>API Doc</button>
     <button class="drawer-item" data-goto="kelola"><span class="di-ic">&#128100;</span>Profile</button>
@@ -166,6 +167,7 @@
     <div id="adminBox" hidden>
       <div class="admin-nav">
         <button data-admin="orders" class="active">Orders</button>
+        <button data-admin="topups">Top-Ups</button>
         <button data-admin="services">Services</button>
         <button data-admin="supplier">Supplier</button>
         <button data-admin="settings">Settings</button>
@@ -177,6 +179,15 @@
         <button id="refreshOrders" class="btn small">Reload</button>
         <div class="table-wrap"><table id="ordersTable">
           <thead><tr><th>Code</th><th>Service</th><th>Target</th><th>Qty</th><th>Total</th><th>Status</th><th>Payment</th><th>MTP</th><th>Time</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
+
+      <div id="admin-topups" class="admin-panel" hidden>
+        <h3>Top-Up List</h3>
+        <button id="refreshTopups" class="btn small">Reload</button>
+        <div class="table-wrap"><table id="topupsTable">
+          <thead><tr><th>Code</th><th>Amount</th><th>Status</th><th>Payment</th><th>Time</th></tr></thead>
           <tbody></tbody>
         </table></div>
       </div>
@@ -237,6 +248,7 @@
   <div class="foot-links">
     <button data-goto="katalog">Catalog</button>
     <button data-goto="katalog">Price List</button>
+    <button data-href="/topup">Top Up</button>
     <button data-goto="cek">Track Order</button>
     <button data-goto="kelola">Log In</button>
     <button id="footRegister">Register</button>
@@ -246,7 +258,7 @@
 
 <nav class="bottomnav">
   <button data-nav="katalog" class="active"><span class="bn-ic">&#9783;</span>Catalog</button>
-  <button data-nav="topup"><span class="bn-ic">+</span>Top Up</button>
+  <button data-href="/topup"><span class="bn-ic">+</span>Top Up</button>
   <button data-nav="order" class="center"><span class="bn-ic">&#9889;</span>Order</button>
   <button data-nav="cek"><span class="bn-ic">&#8981;</span>Track</button>
   <button data-nav="kelola"><span class="bn-ic">&#128100;</span>Profile</button>
