@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>sospanel — Like, View &amp; Followers</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">sospanel</div>
+  <div class="tagline">Like &middot; View &middot; Followers — Bayar QRIS</div>
+  <nav class="tabs">
+    <button data-tab="katalog" class="active">Katalog</button>
+    <button data-tab="cek">Cek Pesanan</button>
+    <button data-tab="kelola">Kelola</button>
+  </nav>
+</header>
+
+<div id="announcement" class="announcement" hidden></div>
+
+<main>
+  <!-- ============ KATALOG ============ -->
+  <section id="tab-katalog" class="tab active">
+    <div id="catChips" class="chips"></div>
+    <div id="serviceGrid" class="grid"></div>
+
+    <div id="orderBox" class="card" hidden>
+      <h2>Pesan: <span id="orderServiceName"></span></h2>
+      <p class="muted"><span id="orderServiceDesc"></span></p>
+      <p>Harga: <strong id="orderPrice"></strong> / 1.000 &middot; Min <span id="orderMin"></span> &middot; Maks <span id="orderMax"></span></p>
+      <label>Target (link / username)
+        <input id="orderTarget" type="text" placeholder="cth: https://instagram.com/username atau @username" autocomplete="off">
+      </label>
+      <label>Jumlah
+        <input id="orderQty" type="number" min="1" value="1000">
+      </label>
+      <p class="total">Total: <strong id="orderTotal">Rp0</strong></p>
+      <p class="muted small">Pembayaran: QRIS only.</p>
+      <button id="orderSubmit" class="btn primary">Buat Pesanan</button>
+      <p id="orderError" class="error" hidden></p>
+    </div>
+
+    <div id="orderResult" class="card" hidden>
+      <h2>Pesanan Dibuat!</h2>
+      <p>Kode pesanan: <strong id="resCode" class="code"></strong></p>
+      <p>Layanan: <span id="resService"></span></p>
+      <p>Target: <span id="resTarget"></span></p>
+      <p>Jumlah: <span id="resQty"></span></p>
+      <p>Total yang harus dibayar: <strong id="resTotal"></strong></p>
+      <p>Status: <span id="resStatus"></span></p>
+      <div class="qris">
+        <img src="/qris.jpg" alt="QRIS sospanel">
+        <p id="resPayText" class="muted"></p>
+        <p class="warn">QRIS ini tanpa nominal — bayar SESUAI total pesanan di atas.</p>
+      </div>
+      <a id="resWa" class="btn" target="_blank" rel="noopener">Konfirmasi via WhatsApp</a>
+      <p class="muted small">Simpan kode pesanan di atas untuk mengecek status di tab Cek Pesanan.</p>
+    </div>
+  </section>
+
+  <!-- ============ CEK PESANAN ============ -->
+  <section id="tab-cek" class="tab">
+    <div class="card">
+      <h2>Cek Pesanan</h2>
+      <label>Kode pesanan
+        <input id="checkCode" type="text" placeholder="cth: SOS-AB12CD" autocomplete="off">
+      </label>
+      <button id="checkBtn" class="btn primary">Cek Status</button>
+      <p id="checkError" class="error" hidden></p>
+      <div id="checkResult" hidden>
+        <p>Kode: <strong id="ckCode" class="code"></strong></p>
+        <p>Layanan: <span id="ckService"></span></p>
+        <p>Target: <span id="ckTarget"></span></p>
+        <p>Jumlah: <span id="ckQty"></span></p>
+        <p>Total: <strong id="ckTotal"></strong></p>
+        <p>Status pesanan: <strong id="ckStatus"></strong></p>
+        <p>Status bayar: <strong id="ckPay"></strong></p>
+        <div id="ckQris" class="qris" hidden>
+          <img src="/qris.jpg" alt="QRIS sospanel">
+          <p class="muted">Belum bayar — scan QRIS dan bayar sesuai total di atas.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ KELOLA (ADMIN) ============ -->
+  <section id="tab-kelola" class="tab">
+    <div id="pinBox" class="card">
+      <h2>Menu Kelola (Owner)</h2>
+      <label>PIN Admin
+        <input id="pinInput" type="password" placeholder="Masukkan PIN admin" autocomplete="off">
+      </label>
+      <button id="pinBtn" class="btn primary">Masuk</button>
+      <p id="pinError" class="error" hidden></p>
+      <p class="muted small">PIN default: 123456 — segera ganti lewat env var ADMIN_PIN di Render.</p>
+    </div>
+
+    <div id="adminBox" hidden>
+      <div class="admin-nav">
+        <button data-admin="orders" class="active">Pesanan</button>
+        <button data-admin="services">Layanan</button>
+        <button data-admin="supplier">Pemasok</button>
+        <button data-admin="settings">Pengaturan</button>
+        <button id="logoutBtn" class="right">Keluar</button>
+      </div>
+
+      <div id="admin-orders" class="admin-panel">
+        <h3>Daftar Pesanan</h3>
+        <button id="refreshOrders" class="btn small">Muat Ulang</button>
+        <div class="table-wrap"><table id="ordersTable">
+          <thead><tr><th>Kode</th><th>Layanan</th><th>Target</th><th>Jml</th><th>Total</th><th>Status</th><th>Bayar</th><th>MTP</th><th>Waktu</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
+
+      <div id="admin-services" class="admin-panel" hidden>
+        <h3>Layanan Katalog</h3>
+        <div id="svcList"></div>
+        <h4>Tambah Layanan</h4>
+        <div class="form-grid">
+          <input id="nsId" placeholder="id (cth: ig-reels)">
+          <input id="nsName" placeholder="Nama layanan">
+          <input id="nsPlatform" placeholder="Platform (Instagram/TikTok/...)">
+          <input id="nsPrice" type="number" placeholder="Harga /1K (Rp)">
+          <input id="nsMin" type="number" placeholder="Min">
+          <input id="nsMax" type="number" placeholder="Maks">
+          <input id="nsDesc" placeholder="Deskripsi">
+          <button id="nsAdd" class="btn primary">Tambah</button>
+        </div>
+        <p id="svcMsg" class="muted"></p>
+      </div>
+
+      <div id="admin-supplier" class="admin-panel" hidden>
+        <h3>Pemasok — MoreThanPanel (API v2)</h3>
+        <p class="muted">Endpoint: <code>https://morethanpanel.com/api/v2</code> (diatur via env <code>MTP_API_URL</code>).
+        API key dibaca dari env <code>MTP_API_KEY</code> di server — tidak pernah tampil di sini.</p>
+        <button id="mtpTest" class="btn">Tes Koneksi (cek saldo)</button>
+        <span id="mtpBalance" class="muted"></span>
+        <button id="mtpSync" class="btn">Sinkron Layanan MTP</button>
+        <button id="mtpPoll" class="btn">Poll Status Order MTP</button>
+        <p id="mtpMsg" class="muted"></p>
+        <div class="table-wrap"><table id="mtpTable" hidden>
+          <thead><tr><th>ID MTP</th><th>Nama</th><th>Kategori</th><th>Rate ($/1K)</th><th>Min–Maks</th><th>Petakan ke layanan katalog</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <h4>Referensi Pemasok Lain</h4>
+        <div id="supplierRefs"></div>
+      </div>
+
+      <div id="admin-settings" class="admin-panel" hidden>
+        <h3>Pengaturan</h3>
+        <label>Pengumuman
+          <input id="setAnnouncement" type="text">
+        </label>
+        <label>Teks instruksi bayar (QRIS)
+          <textarea id="setPayText" rows="4"></textarea>
+        </label>
+        <label>Nomor WA admin (format internasional, cth: 6281234567890)
+          <input id="setWa" type="text">
+        </label>
+        <button id="setSave" class="btn primary">Simpan Pengaturan</button>
+        <p id="setMsg" class="muted"></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer muted small">sospanel — pembayaran QRIS only. Konfirmasi bayar manual via WhatsApp admin.</footer>
+<script src="/app.js"></script>
+</body>
+</html>
