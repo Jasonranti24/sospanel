@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: sospanel
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      # PIN masuk menu Kelola. WAJIB diganti dari default "123456".
+      # Di dashboard Render: Environment -> tambah ADMIN_PIN.
+      - key: ADMIN_PIN
+        sync: false
+      # API key MoreThanPanel (akun mastepeng123). Diisi di dashboard Render,
+      # TIDAK PERNAH ditulis di repo. Tanpa ini, fitur pemasok nonaktif
+      # (order tetap bisa dibuat & dikelola manual).
+      - key: MTP_API_KEY
+        sync: false
+      - key: MTP_API_URL
+        value: https://morethanpanel.com/api/v2
