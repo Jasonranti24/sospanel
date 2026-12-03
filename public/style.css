@@ -1,0 +1,137 @@
+/* sospanel — tema biru */
+:root {
+  --blue: #1565d8;
+  --blue-dark: #0d47a1;
+  --blue-light: #e3f0ff;
+  --ink: #12233d;
+  --muted: #5b6b82;
+  --border: #d5e2f2;
+  --bg: #f4f8fd;
+  --card: #ffffff;
+  --green: #1b7a3d;
+  --red: #c62828;
+  --amber: #8d6e00;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+.topbar {
+  background: linear-gradient(135deg, var(--blue), var(--blue-dark));
+  color: #fff;
+  padding: 16px 20px 0;
+}
+.brand { font-size: 28px; font-weight: 800; letter-spacing: .5px; }
+.tagline { opacity: .9; font-size: 14px; margin: 2px 0 12px; }
+.tabs, .admin-nav { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs button, .admin-nav button {
+  border: 0;
+  background: rgba(255, 255, 255, .18);
+  color: #fff;
+  padding: 9px 16px;
+  border-radius: 8px 8px 0 0;
+  cursor: pointer;
+  font-size: 15px;
+}
+.tabs button.active, .admin-nav button.active { background: var(--bg); color: var(--blue-dark); font-weight: 700; }
+.announcement {
+  background: #fff7d6;
+  border-bottom: 1px solid #f0df9a;
+  padding: 10px 20px;
+  font-size: 14px;
+}
+main { max-width: 960px; margin: 0 auto; padding: 18px 14px 40px; }
+.tab { display: none; }
+.tab.active { display: block; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.chips button {
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--blue-dark);
+  padding: 7px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.chips button.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+.svc { display: flex; flex-direction: column; }
+.svc h3 { margin: 0 0 4px; font-size: 16px; }
+.svc .plat {
+  display: inline-block; align-self: flex-start;
+  background: var(--blue-light); color: var(--blue-dark);
+  font-size: 12px; font-weight: 700;
+  padding: 2px 8px; border-radius: 999px; margin-bottom: 6px;
+}
+.svc .price { font-weight: 700; color: var(--blue-dark); margin-top: auto; }
+.svc .minmax { font-size: 13px; color: var(--muted); }
+label { display: block; margin: 10px 0 4px; font-weight: 600; font-size: 14px; }
+input, textarea, select {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 15px;
+  font-family: inherit;
+  background: #fff;
+}
+.btn {
+  display: inline-block;
+  border: 1px solid var(--blue);
+  background: #fff;
+  color: var(--blue-dark);
+  padding: 10px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 15px;
+  text-decoration: none;
+  margin: 6px 6px 6px 0;
+}
+.btn.primary { background: var(--blue); color: #fff; }
+.btn.small { padding: 6px 12px; font-size: 13px; }
+.btn:disabled { opacity: .55; cursor: default; }
+.total { font-size: 18px; }
+.code { font-family: monospace; font-size: 18px; letter-spacing: 1px; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.error { color: var(--red); font-weight: 600; }
+.warn {
+  background: #fff3cd;
+  border: 1px solid #ffe08a;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.qris { text-align: center; margin: 14px 0; }
+.qris img { max-width: 260px; width: 100%; border: 1px solid var(--border); border-radius: 12px; }
+.admin-nav { margin: 10px 0 14px; }
+.admin-nav button { background: var(--blue-light); color: var(--blue-dark); border-radius: 8px; }
+.admin-nav button.active { background: var(--blue); color: #fff; }
+.admin-nav .right { margin-left: auto; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { border-bottom: 1px solid var(--border); padding: 8px 6px; text-align: left; vertical-align: top; }
+th { background: var(--blue-light); }
+.status { font-weight: 700; }
+.status.Pending { color: var(--amber); }
+.status.Diproses { color: var(--blue); }
+.status.Selesai { color: var(--green); }
+.status.Dibatalkan { color: var(--red); }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.footer { text-align: center; padding: 18px; }
+.ref { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 6px 0; background: #fff; }
+.ref b a { color: var(--blue-dark); text-decoration: none; }
+@media (max-width: 600px) {
+  .brand { font-size: 24px; }
+  main { padding: 12px 10px 32px; }
+}
