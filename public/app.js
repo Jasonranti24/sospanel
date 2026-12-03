@@ -142,6 +142,10 @@ function setAuthTab(mode) {
   $('#authTabRegister').classList.toggle('active', mode === 'register');
   $('#authSubmit').textContent = mode === 'register' ? 'Register' : 'Login';
   $('#authPassword').autocomplete = mode === 'register' ? 'new-password' : 'current-password';
+  $('#authUserLabel').textContent = mode === 'register' ? 'Username' : 'Username or Email';
+  $('#authUsername').placeholder = mode === 'register' ? 'username' : 'username or email';
+  $('#authUsername').maxLength = mode === 'register' ? 20 : 100;
+  $('#authEmailWrap').hidden = mode !== 'register';
   $('#authError').hidden = true;
 }
 $('#authTabLogin').addEventListener('click', () => setAuthTab('login'));
@@ -157,9 +161,16 @@ $('#authForm').addEventListener('submit', async (e) => {
   err.hidden = true;
   btn.disabled = true;
   try {
+    const body = { password };
+    if (AUTH_MODE === 'register') {
+      body.username = username;
+      body.email = $('#authEmail').value.trim();
+    } else {
+      body.identifier = username;
+    }
     const r = await api(AUTH_MODE === 'register' ? '/api/register' : '/api/login', {
       method: 'POST',
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify(body),
     });
     applyMe(r.user || null);
     closeAuth();

@@ -273,8 +273,11 @@
       <button type="button" id="authTabRegister">Register</button>
     </div>
     <form id="authForm">
-      <label>Username
-        <input id="authUsername" type="text" autocomplete="username" placeholder="username" maxlength="20">
+      <label><span id="authUserLabel">Username or Email</span>
+        <input id="authUsername" type="text" autocomplete="username" placeholder="username or email" maxlength="100">
+      </label>
+      <label id="authEmailWrap" hidden>Email
+        <input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com" maxlength="100">
       </label>
       <label>Password
         <input id="authPassword" type="password" autocomplete="current-password" placeholder="password" minlength="6">

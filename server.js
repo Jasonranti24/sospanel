@@ -542,9 +542,13 @@ const server = http.createServer(async (req, res) => {
     if (m === 'POST' && p === '/api/register') {
       const body = await readBody(req);
       const username = String(body.username || '').trim().toLowerCase();
+      const email = String(body.email || '').trim().toLowerCase();
       const password = String(body.password || '');
       if (!/^[a-z0-9_]{3,20}$/.test(username)) {
         return sendJson(res, 400, { error: 'Username must be 3-20 characters: lowercase letters, numbers or _' });
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return sendJson(res, 400, { error: 'Enter a valid email address' });
       }
       if (password.length < 6 || password.length > 64) {
         return sendJson(res, 400, { error: 'Password must be at least 6 characters' });
@@ -553,12 +557,15 @@ const server = http.createServer(async (req, res) => {
       if (users.some((x) => (x.username || '').toLowerCase() === username)) {
         return sendJson(res, 409, { error: 'Username is already taken' });
       }
+      if (users.some((x) => (x.email || '').toLowerCase() === email)) {
+        return sendJson(res, 409, { error: 'Email is already registered' });
+      }
       const salt = crypto.randomBytes(16).toString('hex');
       const user = {
         id: 'u_' + crypto.randomBytes(8).toString('hex'),
         username,
         name: username,
-        email: '',
+        email,
         picture: '',
         provider: 'local',
         salt,
@@ -572,10 +579,15 @@ const server = http.createServer(async (req, res) => {
     }
     if (m === 'POST' && p === '/api/login') {
       const body = await readBody(req);
-      const username = String(body.username || '').trim().toLowerCase();
+      const identifier = String(body.identifier || body.username || '').trim().toLowerCase();
       const password = String(body.password || '');
       const users = getUsers();
-      const user = users.find((x) => (x.username || '').toLowerCase() === username && x.passwordHash);
+      const user = users.find(
+        (x) =>
+          ((x.username || '').toLowerCase() === identifier ||
+            (x.email || '').toLowerCase() === identifier) &&
+          x.passwordHash
+      );
       if (!user) return sendJson(res, 401, { error: 'Invalid username or password' });
       let ok = false;
       try {
