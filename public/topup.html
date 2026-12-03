@@ -38,6 +38,11 @@
     <label>Or enter a custom amount (Rp)
       <input id="topupCustom" type="number" min="10000" max="10000000" placeholder="e.g. 75000" autocomplete="off">
     </label>
+    <div id="qrPreview" class="qris" hidden>
+      <img src="/qris.jpg" alt="sospanel QRIS">
+      <p class="total">Pay exactly: <strong id="qrAmount">Rp10.000</strong></p>
+      <p class="muted small">Scan with any e-wallet or m-banking app. After paying, tap Create Top-Up below to get your top-up code.</p>
+    </div>
     <p class="total">Top-up amount: <strong id="topupTotal">Rp10.000</strong></p>
     <p class="muted small">Payment: QRIS only. Minimum Rp10.000.</p>
     <button id="topupSubmit" class="btn primary">Create Top-Up</button>
@@ -103,6 +108,10 @@ async function api(path, opts) {
 function updateTotal() {
   $('#topupTotal').textContent = rupiah(AMOUNT);
 }
+function showQr() {
+  $('#qrPreview').hidden = false;
+  $('#qrAmount').textContent = rupiah(AMOUNT);
+}
 document.querySelectorAll('#amountGrid button').forEach((b) =>
   b.addEventListener('click', () => {
     document.querySelectorAll('#amountGrid button').forEach((x) => x.classList.remove('active'));
@@ -110,6 +119,7 @@ document.querySelectorAll('#amountGrid button').forEach((b) =>
     $('#topupCustom').value = '';
     AMOUNT = Number(b.dataset.amount);
     updateTotal();
+    showQr();
   })
 );
 $('#topupCustom').addEventListener('input', (e) => {
@@ -118,6 +128,7 @@ $('#topupCustom').addEventListener('input', (e) => {
     document.querySelectorAll('#amountGrid button').forEach((x) => x.classList.remove('active'));
     AMOUNT = v;
     updateTotal();
+    showQr();
   }
 });
 $('#topupSubmit').addEventListener('click', async () => {

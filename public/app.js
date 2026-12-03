@@ -304,10 +304,7 @@ function renderGrid() {
   // In "All", services stay hidden until the user picks a platform
   // (or searches / opens Favorites) — the grid appears on tap.
   if (CAT === 'All' && !QUERY.trim() && !FAV_ONLY) {
-    $('#serviceGrid').innerHTML =
-      '<div class="pick-hint"><span class="pick-hint-ic">&#128070;</span>' +
-      '<b>Choose a platform above</b>' +
-      '<span>Tap Instagram, TikTok, YouTube or another platform to see its services.</span></div>';
+    $('#serviceGrid').innerHTML = '';
     return;
   }
   $('#serviceGrid').innerHTML = list.length

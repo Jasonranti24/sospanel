@@ -331,15 +331,6 @@ th { background: var(--blue-light); }
   .brand { font-size: 22px; }
 }
 
-/* ---------- "Pick a platform" hint (All view) ---------- */
-.pick-hint {
-  background: #fff; border: 1px dashed var(--blue); border-radius: 14px;
-  padding: 28px 20px; text-align: center;
-  display: flex; flex-direction: column; align-items: center; gap: 8px;
-}
-.pick-hint-ic { font-size: 34px; }
-.pick-hint b { font-size: 17px; }
-
 /* ---------- Top Up page ---------- */
 .topup-page { padding: 6px 0 30px; }
 .balance-hero {
